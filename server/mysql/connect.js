@@ -5,6 +5,27 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// TiDB's General tab emits mysql://prefix.user:<PASSWORD>@host:4000/db.
+// Separate the password before URL parsing so literal #, / and ? cannot change the destination.
+function parseConnection(raw, tidbPassword) {
+  const tidb = /^(mysql:\/\/[a-z0-9_.-]+:)(.+)(@(?:[a-z0-9-]+\.)+tidbcloud\.com:4000\/[a-z0-9_-]+)$/i.exec(
+    raw
+  )
+  if (!tidb) {
+    const url = new URL(raw)
+    return { url, password: decodeURIComponent(url.password) }
+  }
+  const [, prefix, value, destination] = tidb
+  const url = new URL(prefix + destination)
+  if (/^(<password>|%3cpassword%3e)$/i.test(value) && tidbPassword) {
+    return { url, password: tidbPassword }
+  }
+  // Preserve an already encoded password. If it contains raw URL delimiters or
+  // a literal, unescaped percent sign, treat the pasted password as plain text.
+  const literal = /[#?/@]|%(?![0-9a-f]{2})/i.test(value)
+  return { url, password: literal ? value : decodeURIComponent(value) }
+}
+
 export function databaseOptions(env) {
   const ca = env.MYSQL_CA ? readFileSync(env.MYSQL_CA) : undefined
   const tls = { ca, rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' }
@@ -15,8 +36,7 @@ export function databaseOptions(env) {
         .replace(/^DATABASE_URL\s*=\s*/, '')
         .replace(/^(['"])(.*)\1$/, '$2')
       if (/[\r\n]/.test(raw)) throw Error()
-      const url = new URL(raw)
-      const password = decodeURIComponent(url.password)
+      const { url, password } = parseConnection(raw, env.TIDB_PASSWORD)
       if (/^<password>$/i.test(password)) {
         throw Object.assign(Error('DATABASE_URL còn chứa <PASSWORD>.'), { code: 'DB_PASSWORD_PLACEHOLDER' })
       }
@@ -25,7 +45,7 @@ export function databaseOptions(env) {
         url.protocol !== 'mysql:' ||
         !url.hostname ||
         !url.username ||
-        !url.password ||
+        !password ||
         !database ||
         database.includes('/') ||
         url.hash ||

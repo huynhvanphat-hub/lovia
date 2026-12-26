@@ -28,7 +28,8 @@ Tại [Render](https://dashboard.render.com/) chọn **New → Blueprint**, kế
 
 | Biến chỉ đặt trên Render | Giá trị |
 | --- | --- |
-| DATABASE_URL | Chuỗi MySQL ở bước 2 |
+| DATABASE_URL | Chuỗi MySQL ở bước 2. Với TiDB Cloud Starter, bạn có thể sao chép nguyên chuỗi từ General → Connection String dạng `mysql://PREFIX.USER:<PASSWORD>@HOST:4000/lovia` |
+| TIDB_PASSWORD | Nếu giữ nguyên `<PASSWORD>`, vào Render → lovia-api → Environment và thêm mật khẩu TiDB gốc vào biến này. Giữ nguyên ký tự đặc biệt, kể cả dấu %. Chọn Save, rebuild, and deploy. Chỉ áp dụng với máy chủ thuộc tidbcloud.com trên cổng 4000. |
 | FRONTEND_ORIGINS | Địa chỉ HTTPS chính xác của Vercel, ví dụ `https://lovia-cua-ban.vercel.app`. Không thêm /#places hay ký tự * |
 | GOOGLE_CLIENT_ID | Client ID loại Web application cho đăng nhập Google |
 | GEOAPIFY_API_KEY | Khóa Geoapify cho tìm kiếm địa điểm và chỉ đường |

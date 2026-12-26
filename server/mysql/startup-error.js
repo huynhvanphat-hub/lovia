@@ -1,8 +1,9 @@
 // Driver messages may contain credentials, connection strings or SQL parameters.
 const hints = {
   DB_URL_INVALID:
-    'Kiểm tra DATABASE_URL. Dùng mysql://USER:PASSWORD@HOST:4000/lovia và mã hóa URL các ký tự đặc biệt trong mật khẩu.',
-  DB_PASSWORD_PLACEHOLDER: 'Thay toàn bộ <PASSWORD> trong DATABASE_URL bằng mật khẩu TiDB đã mã hóa URL.',
+    'Sao chép lại Connection String từ TiDB (General), giữ <PASSWORD> và đặt mật khẩu riêng ở TIDB_PASSWORD.',
+  DB_PASSWORD_PLACEHOLDER:
+    'Nếu dùng TiDB Cloud, thêm TIDB_PASSWORD trên Render và giữ nguyên chuỗi từ General.',
   ER_ACCESS_DENIED_ERROR: 'Kiểm tra tên đăng nhập đầy đủ kèm tiền tố TiDB và mật khẩu.',
   ER_BAD_DB_ERROR: 'Kiểm tra database lovia đã được tạo đúng nhánh TiDB.',
   ER_DBACCESS_DENIED_ERROR: 'Kiểm tra quyền truy cập database của tài khoản TiDB.',
