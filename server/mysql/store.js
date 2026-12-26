@@ -30,9 +30,13 @@ export async function seedPublicPlaces(c) {
 }
 
 export async function initialize(env, legacy) {
-  const pool = await connect(env)
+  let stage = 'kết nối SQL'
+  let pool
   try {
+    pool = await connect(env)
+    stage = 'tạo hoặc cập nhật bảng'
     await schema(pool)
+    stage = 'khởi tạo dữ liệu'
     if (!(await one(pool, "SELECT name FROM migrations WHERE name='initial'"))) {
       const cloud = env.API_ONLY === 'true'
       const source = cloud ? null : legacy()
@@ -59,12 +63,15 @@ export async function initialize(env, legacy) {
           await rows(c, 'INSERT INTO favorites VALUES(?,?)', [f.owner, f.template])
       })
     }
+    stage = 'kiểm tra tệp mẫu'
     const seed = edition()
+    stage = 'đồng bộ mẫu video'
     const last = await one(pool, 'SELECT MAX(edition) AS dt FROM video_templates')
     if (!last.dt || last.dt < seed.date) await publishWeek(pool, seed)
     return { pool, ...catalog(pool), ...venues(pool) }
   } catch (e) {
-    await pool.end()
+    e.loviaStage = stage
+    await pool?.end()
     throw e
   }
 }

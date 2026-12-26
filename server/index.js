@@ -1,3 +1,4 @@
+import { startupError } from './mysql/startup-error.js'
 import express from 'express'
 import { createApp } from './app.js'
 import path from 'node:path'
@@ -28,7 +29,7 @@ async function start() {
   try {
     await ready
   } catch (e) {
-    console.error('Không khởi động được kho MySQL Lovia.', e.code || e.name)
+    console.error('Không khởi động được kho MySQL Lovia.', startupError(e))
     process.exit(1)
   }
   if (!apiOnly && process.argv.includes('--dev')) {

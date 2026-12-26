@@ -10,7 +10,16 @@ export function databaseOptions(env) {
   const tls = { ca, rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' }
   if (env.DATABASE_URL) {
     try {
-      const url = new URL(env.DATABASE_URL)
+      // Render values sometimes include the key or enclosing quotes copied from .env.
+      const raw = env.DATABASE_URL.trim()
+        .replace(/^DATABASE_URL\s*=\s*/, '')
+        .replace(/^(['"])(.*)\1$/, '$2')
+      if (/[\r\n]/.test(raw)) throw Error()
+      const url = new URL(raw)
+      const password = decodeURIComponent(url.password)
+      if (/^<password>$/i.test(password)) {
+        throw Object.assign(Error('DATABASE_URL còn chứa <PASSWORD>.'), { code: 'DB_PASSWORD_PLACEHOLDER' })
+      }
       const database = decodeURIComponent(url.pathname.slice(1))
       if (
         url.protocol !== 'mysql:' ||
@@ -28,12 +37,16 @@ export function databaseOptions(env) {
         host: url.hostname,
         port: Number(url.port || 3306),
         user: decodeURIComponent(url.username),
-        password: decodeURIComponent(url.password),
+        password,
         database,
         ssl: tls,
       }
-    } catch {
-      throw Error('DATABASE_URL không hợp lệ. Cần URL MySQL có tài khoản, mật khẩu và tên database.')
+    } catch (error) {
+      if (error.code === 'DB_PASSWORD_PLACEHOLDER') throw error
+      throw Object.assign(
+        Error('DATABASE_URL không hợp lệ. Cần URL MySQL có tài khoản, mật khẩu và tên database.'),
+        { code: 'DB_URL_INVALID' }
+      )
     }
   }
   if (env.API_ONLY === 'true') throw Error('Thiếu DATABASE_URL cho API.')
