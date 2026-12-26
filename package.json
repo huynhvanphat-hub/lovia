@@ -1,0 +1,55 @@
+{
+  "name": "lovia",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "preview:sound": "node --env-file-if-exists=.env scripts/preview-sound.js",
+    "weekly": "node --env-file-if-exists=.env scripts/publish-week.js",
+    "admin": "node --env-file-if-exists=.env scripts/create-admin.js",
+    "smtp:test": "node --env-file-if-exists=.env scripts/test-smtp.js",
+    "music": "node scripts/import-music.js",
+    "previews": "node scripts/previews.js",
+    "dev": "node --env-file-if-exists=.env server/index.js --dev",
+    "cloud:check": "node scripts/cloud-check.js",
+    "cloud:monitor": "node --env-file=.env.cloud scripts/cloud-monitor.js",
+    "cloud:seed": "node --env-file=.env scripts/cloud-seed.js",
+    "build": "vite build",
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test:ui": "node tests/browser.js",
+    "format": "prettier --write server shared web scripts tests vite.config.js"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/dancing-script": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "@napi-rs/canvas": "^1.2.1",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "ffmpeg-static": "^5.3.0",
+    "google-auth-library": "^11.4.1",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.95.0",
+    "multer": "^2.5.0",
+    "mysql2": "^3.27.0",
+    "nodemailer": "^11.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^7.3.8"
+  },
+  "allowScripts": {
+    "ffmpeg-static": true,
+    "esbuild": true,
+    "sharp": true
+  }
+}

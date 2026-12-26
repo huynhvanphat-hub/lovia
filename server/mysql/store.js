@@ -1,0 +1,70 @@
+import { readFileSync } from 'node:fs'
+import { connect, schema, transaction, one, rows } from './connect.js'
+import { catalog, saveLink, weeklyInsert, publishWeek } from './catalog.js'
+import { venues, insertPlace } from './venues.js'
+import { workshops } from '../workshops.js'
+import { edition } from '../capcut.js'
+
+export async function seedPublicPlaces(c) {
+  const places = JSON.parse(readFileSync(new URL('./places.json', import.meta.url), 'utf8'))
+  const values = places.map((p) => [
+    p.id,
+    p.name,
+    p.name_no_accent,
+    p.address,
+    p.lat,
+    p.lng,
+    p.category,
+    p.gmap_url,
+    p.tiktok_url,
+    p.alias,
+    p.website,
+    'approved',
+  ])
+  await c.query(
+    `INSERT INTO places
+    (id,name,name_no_accent,address,lat,lng,category,gmap_url,tiktok_url,alias,website,status)
+    VALUES ? ON DUPLICATE KEY UPDATE id=id`,
+    [values]
+  )
+}
+
+export async function initialize(env, legacy) {
+  const pool = await connect(env)
+  try {
+    await schema(pool)
+    if (!(await one(pool, "SELECT name FROM migrations WHERE name='initial'"))) {
+      const cloud = env.API_ONLY === 'true'
+      const source = cloud ? null : legacy()
+      await transaction(pool, async (c) => {
+        await rows(c, "INSERT INTO migrations(name) VALUES('initial')")
+        if (cloud) {
+          await seedPublicPlaces(c)
+          return
+        }
+        for (const t of source.capcut_templates)
+          await weeklyInsert(c, JSON.parse(t.payload), t.edition, t.position)
+        for (const p of workshops) await insertPlace(c, null, p, p.alias, 'workshop', true)
+        for (const p of source.saved_places) await insertPlace(c, p.owner, { ...p, location: p }, p.alias)
+        for (const t of source.template_links) await saveLink(c, t.label, t.url)
+        for (const r of source.place_reviews)
+          await rows(c, 'INSERT INTO place_reviews VALUES(?,?,?,?,?)', [
+            r.place,
+            r.owner,
+            r.rating,
+            r.comment,
+            r.updated,
+          ])
+        for (const f of source.favorites)
+          await rows(c, 'INSERT INTO favorites VALUES(?,?)', [f.owner, f.template])
+      })
+    }
+    const seed = edition()
+    const last = await one(pool, 'SELECT MAX(edition) AS dt FROM video_templates')
+    if (!last.dt || last.dt < seed.date) await publishWeek(pool, seed)
+    return { pool, ...catalog(pool), ...venues(pool) }
+  } catch (e) {
+    await pool.end()
+    throw e
+  }
+}

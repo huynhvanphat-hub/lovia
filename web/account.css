@@ -1,0 +1,292 @@
+.google-login,
+.google-button {
+  min-width: 0;
+  width: 100%;
+}
+.google-button {
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+.google-login > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.google-login > span::before,
+.google-login > span::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.account-box .google-setup {
+  border: 0;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: #f6f3ff;
+  overflow-wrap: anywhere;
+}
+.google-setup summary,
+.google-setup a {
+  color: var(--violet);
+}
+.verify-recipient {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #f6f3ff;
+  padding: 14px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.verify-recipient svg {
+  flex-shrink: 0;
+  color: var(--violet);
+}
+.verify-recipient strong {
+  font-size: 14px;
+}
+.account-form.verify-email input {
+  text-align: center;
+  letter-spacing: 0.32em;
+  padding-left: calc(13px + 0.32em);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.verify-email .account-row {
+  flex-wrap: wrap;
+}
+.verify-email button:disabled {
+  opacity: 0.58;
+}
+.account-box,
+.account-form,
+.account-box details[open] {
+  display: grid;
+  gap: 15px;
+}
+.account-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.account-form input,
+.manage-tools label,
+.manage-buttons select {
+  width: 100%;
+  font: inherit;
+  font-weight: 400;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 11px 13px;
+  min-width: 0;
+  background: white;
+  color: var(--ink);
+}
+.account-row,
+.manage-tools,
+.manage-buttons,
+.manage-tabs,
+.manage-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.account-row button {
+  flex-shrink: 0;
+}
+.account-row strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.account-box small,
+.manage-list small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.account-box details {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 14px;
+}
+.account-box summary {
+  font-weight: 600;
+}
+.account-box summary svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.account-box details[open] > * + * {
+  margin-top: 10px;
+}
+.account-error {
+  padding: 10px 14px;
+  background: #fff2f5;
+  border-radius: 12px;
+  color: #a42645;
+  position: sticky;
+  bottom: 0;
+}
+header .user-btn {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--violet);
+  max-width: 146px;
+}
+.user-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 105px;
+}
+.user-btn img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.manage {
+  margin: 34px auto;
+  width: min(1100px, 100%);
+}
+.manage h1 {
+  margin: 15px 0 24px;
+}
+.manage-tabs {
+  justify-content: start;
+  border-bottom: 1px solid var(--line);
+  gap: 26px;
+}
+.manage-tabs button {
+  padding: 12px 0;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 3px solid transparent;
+}
+.manage-tabs button[aria-pressed='true'] {
+  color: var(--violet);
+  border-color: var(--violet);
+}
+.manage-tools {
+  margin: 24px 0;
+}
+.manage-tools label {
+  width: min(355px, 55%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.manage-tools input {
+  border: none;
+  font: inherit;
+  min-width: 0;
+  width: 100%;
+}
+.manage-list {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.manage-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124px 245px;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 22px;
+}
+.manage-list article:last-child {
+  border: 0;
+}
+.manage-list article > div:first-child {
+  overflow-wrap: anywhere;
+}
+.manage-list article > span {
+  color: #865218;
+  background: #fff5dc;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  justify-self: start;
+  border-radius: 20px;
+}
+.manage-list article > span.on {
+  color: #16694c;
+  background: #e6faf2;
+}
+.manage-buttons {
+  justify-content: end;
+}
+.manage-buttons button,
+.manage-buttons a,
+.manage-buttons select {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--pale);
+  color: var(--violet);
+  width: auto;
+}
+.manage-buttons .remove-action {
+  background: #ffeff2;
+  color: #a42645;
+}
+.manage-list > p {
+  padding: 24px;
+  text-align: center;
+}
+@media (max-width: 900px) {
+  header .user-btn img {
+    display: none;
+  }
+  .manage-list article {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .manage-buttons {
+    grid-column: 1/-1;
+    justify-content: start;
+  }
+  .manage-list article {
+    padding: 14px;
+  }
+}
+@media (max-width: 650px) {
+  header .user-btn {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .user-btn span {
+    max-width: 68px;
+  }
+  .manage-tabs {
+    gap: 14px;
+    font-size: 13px;
+  }
+  .manage-tabs svg {
+    display: none;
+  }
+  .manage-tools button.primary {
+    font-size: 12px;
+    padding: 10px;
+  }
+  .manage h1 {
+    font-size: 25px;
+  }
+  .manage-tools label {
+    font-size: 13px;
+  }
+  .account-row {
+    font-size: 13px;
+  }
+}

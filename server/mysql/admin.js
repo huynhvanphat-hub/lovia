@@ -1,0 +1,150 @@
+import { normalize } from '../../shared/search.js'
+import { HttpError, input } from '../places.js'
+import { parseShare } from '../template-links.js'
+import { savedPlace } from '../map-links.js'
+import { loggedIn, admin, httpsImage } from './auth.js'
+import { rows, one, transaction } from './connect.js'
+import { insertPlace } from './venues.js'
+import { templateId } from './catalog.js'
+
+const requireRow = async (c, sql, id) => {
+  const item = await one(c, sql, [id])
+  if (!item) throw new HttpError(404, 'Không tìm thấy dữ liệu.')
+  return item
+}
+function media(value) {
+  const path = input(value, 2048)
+  if (/^\/(?:covers|previews|capcut)\/[\w-]+\.(?:webp|jpg|jpeg|png|mp4)$/i.test(path)) return path
+  const url = httpsImage(path)
+  if (/\.(mp4|mov|webm)(?:$|[?#])/i.test(url))
+    throw new HttpError(400, 'Hãy dùng MP4 đã lưu trong /capcut/ hoặc /previews/.')
+  return url
+}
+function template(data) {
+  const link = parseShare(data.url)
+  const title = input(data.title, 160)
+  if (
+    !Number.isInteger(data.duration) ||
+    data.duration < 1 ||
+    data.duration > 3600 ||
+    !Number.isInteger(data.photo_count) ||
+    data.photo_count < 1 ||
+    data.photo_count > 500
+  )
+    throw new HttpError(400, 'Kiểm tra thời lượng và số ảnh.')
+  const values = [
+    title,
+    normalize(title),
+    input(data.tags, 600),
+    link.source === 'CapCut' ? link.url : null,
+    link.source === 'TikTok' ? link.url : null,
+    media(data.preview_url),
+    data.duration,
+    data.photo_count,
+    input(data.music_name, 200),
+    input(data.badge, 32),
+  ]
+  return { id: templateId(link), values }
+}
+export function adminRoutes(api, store, json) {
+  const router = '/admin'
+  api.use(router, loggedIn, admin, json)
+  api.get('/admin/:type', async (req, res) => {
+    const query = {
+      users:
+        'SELECT id,name,email,role,is_active,is_verified,partner_id,created_at FROM users ORDER BY created_at DESC',
+      places:
+        "SELECT id,name,address,lat,lng,category,gmap_url,tiktok_url,status,created_at FROM places ORDER BY status='pending' DESC,created_at DESC",
+      templates:
+        "SELECT id,title,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,is_active,kind FROM video_templates ORDER BY kind='admin' DESC,created_at DESC,sort_order",
+    }
+    if (!Object.hasOwn(query, req.params.type)) throw new HttpError(404, 'Danh sách không hợp lệ.')
+    res.json(await rows(store.pool, query[req.params.type]))
+  })
+  api.patch('/admin/users/:id', async (req, res) => {
+    const id = Number(req.params.id)
+    if (!Number.isSafeInteger(id) || id === req.account.id)
+      throw new HttpError(400, 'Bạn không thể tự khóa hoặc đổi quyền của mình.')
+    const { role, is_active } = req.body || {}
+    if (!['admin', 'user'].includes(role) || typeof is_active !== 'boolean')
+      throw new HttpError(400, 'Quyền hoặc trạng thái không hợp lệ.')
+    await transaction(store.pool, async (c) => {
+      const admins = await rows(
+        c,
+        "SELECT id FROM users WHERE is_active=1 AND role='admin' ORDER BY id FOR UPDATE"
+      )
+      if (!admins.some((a) => a.id === req.account.id))
+        throw new HttpError(403, 'Bạn không còn quyền quản trị.')
+      const target = await requireRow(c, 'SELECT id,is_verified FROM users WHERE id=? FOR UPDATE', id)
+      if (!target.is_verified) throw new HttpError(409, 'Tài khoản này chưa xác minh email.')
+      await rows(c, 'UPDATE users SET role=?,is_active=? WHERE id=?', [role, is_active, id])
+      await rows(c, 'DELETE FROM login_sessions WHERE user_id=?', [id])
+      if (!is_active) await rows(c, 'DELETE FROM pair_invites WHERE user_id=?', [id])
+    })
+    res.sendStatus(204)
+  })
+  api.post('/admin/templates', async (req, res) => {
+    const { id, values } = template(req.body || {})
+    try {
+      await rows(
+        store.pool,
+        `INSERT INTO video_templates(id,title,title_no_accent,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,edited)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`,
+        [id, ...values]
+      )
+    } catch (e) {
+      if (e.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'Link này đã có. Hãy sửa mẫu hiện tại.')
+      throw e
+    }
+    res.status(201).json({ id })
+  })
+  api.put('/admin/templates/:id', async (req, res) => {
+    const { values } = template(req.body || {})
+    const id = req.params.id
+    await requireRow(store.pool, 'SELECT id FROM video_templates WHERE id=?', id)
+    const duplicate = await one(
+      store.pool,
+      'SELECT id FROM video_templates WHERE id<>? AND (capcut_url=? OR tiktok_url=?)',
+      [id, values[3], values[4]]
+    )
+    if (duplicate) throw new HttpError(409, 'Đã có mẫu dùng link này.')
+    await rows(
+      store.pool,
+      `UPDATE video_templates SET title=?,title_no_accent=?,tags=?,capcut_url=?,tiktok_url=?,preview_url=?,duration=?,photo_count=?,music_name=?,badge=?,edited=1,kind='admin' WHERE id=?`,
+      [...values, id]
+    )
+    res.sendStatus(204)
+  })
+  api.patch('/admin/templates/:id', async (req, res) => {
+    if (typeof req.body?.is_active !== 'boolean') throw new HttpError(400, 'Trạng thái không hợp lệ.')
+    await requireRow(store.pool, 'SELECT id FROM video_templates WHERE id=?', req.params.id)
+    await rows(store.pool, 'UPDATE video_templates SET is_active=? WHERE id=?', [
+      req.body.is_active,
+      req.params.id,
+    ])
+    res.sendStatus(204)
+  })
+  api.post('/admin/places', async (req, res) => {
+    const d = req.body || {}
+    const p = savedPlace({ ...d, location: { latitude: d.lat, longitude: d.lng } })
+    const review = d.tiktok_url ? parseShare(d.tiktok_url) : null
+    if (review && review.source !== 'TikTok') throw new HttpError(400, 'Link review cần trỏ tới TikTok.')
+    if (await one(store.pool, 'SELECT id FROM places WHERE id=?', [p.id]))
+      throw new HttpError(409, 'Địa điểm đã có trong kho.')
+    await insertPlace(store.pool, null, p, '', input(d.category, 64), true, review?.url || null)
+    res.status(201).json({ id: p.id })
+  })
+  api.patch('/admin/places/:id', async (req, res) => {
+    await requireRow(store.pool, 'SELECT id FROM places WHERE id=?', req.params.id)
+    await rows(store.pool, "UPDATE places SET status='approved' WHERE id=?", [req.params.id])
+    res.sendStatus(204)
+  })
+  api.delete('/admin/places/:id', async (req, res) => {
+    await transaction(store.pool, async (c) => {
+      await requireRow(c, 'SELECT id FROM places WHERE id=? FOR UPDATE', req.params.id)
+      await rows(c, 'DELETE FROM place_reviews WHERE place=?', [req.params.id])
+      await rows(c, 'DELETE FROM places WHERE id=?', [req.params.id])
+    })
+    res.sendStatus(204)
+  })
+}
