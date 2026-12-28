@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 const url = process.argv[2]
 if (!/^https:\/\/[a-z0-9.-]+\/?$/i.test(url || '')) {
-  console.error('Cần URL Vercel, ví dụ npm run cloud:check -- https://lovia.vercel.app')
+  console.error('Cần URL Vercel, ví dụ npm run cloud:check -- https://lovia-vn.vercel.app')
   process.exit(1)
 }
 

@@ -6,7 +6,7 @@ Người dùng truy cập địa chỉ Vercel. React gọi `/api/…` trên cùn
 
 Giải nén `Lovia-deploy.zip` vào một thư mục mới và dùng [GitHub Desktop](https://desktop.github.com/) để tạo repository tại đó. Chọn **Publish repository** và giữ **Keep this code private**. Kiểm tra ở thư mục gốc trên GitHub có `package.json`, `render.yaml`, `vercel.json` và `server/mysql/schema.sql`. Không đưa thư mục dự án gốc, tệp .env, bản sao SQL cá nhân hoặc thư mục .data lên GitHub.
 
-Vercel đã cấp `https://lovia-ruddy.vercel.app` cho dự án `lovia`. Nếu dùng tên miền khác, sửa FRONTEND_ORIGINS trong `render.yaml` và đồng bộ Blueprint.
+Vercel đã cấp `https://lovia-vn.vercel.app` cho dự án `lovia`. Nếu dùng tên miền khác, sửa FRONTEND_ORIGINS trong `render.yaml` và đồng bộ Blueprint.
 
 ## 2. Tạo cơ sở dữ liệu
 
@@ -30,7 +30,7 @@ Tại [Render](https://dashboard.render.com/) chọn **New → Blueprint**, kế
 | --- | --- |
 | DATABASE_URL | Chuỗi MySQL ở bước 2. Với TiDB Cloud Starter, bạn có thể sao chép nguyên chuỗi từ General → Connection String dạng `mysql://PREFIX.USER:<PASSWORD>@HOST:4000/lovia` |
 | TIDB_PASSWORD | Nếu giữ nguyên `<PASSWORD>`, vào Render → lovia-api → Environment và thêm mật khẩu TiDB gốc vào biến này. Giữ nguyên ký tự đặc biệt, kể cả dấu %. Chọn Save, rebuild, and deploy. Chỉ áp dụng với máy chủ thuộc tidbcloud.com trên cổng 4000. |
-| FRONTEND_ORIGINS | Blueprint đặt sẵn `https://lovia-ruddy.vercel.app`. Không thêm /#places hay ký tự * |
+| FRONTEND_ORIGINS | Blueprint đặt sẵn `https://lovia-vn.vercel.app`. Không thêm /#places hay ký tự * |
 | GOOGLE_CLIENT_ID | Client ID loại Web application cho đăng nhập Google |
 | GEOAPIFY_API_KEY | Khóa Geoapify cho tìm kiếm địa điểm và chỉ đường |
 | GOONG_API_KEY, BRAVE_SEARCH_API_KEY | Tùy chọn cho nguồn tìm kiếm bổ sung |
@@ -57,7 +57,7 @@ Tại [Vercel](https://vercel.com/dashboard), mở dự án đã kết nối v�
 Kiểm tra từ PowerShell trong thư mục dự án, thay URL ví dụ bằng tên miền thật.
 
 ```powershell
-npm.cmd run cloud:check -- https://lovia-ruddy.vercel.app
+npm.cmd run cloud:check -- https://lovia-vn.vercel.app
 ```
 
 Sau đó thử đăng nhập Google và tìm địa điểm ở Cao Lãnh trên Chrome. Chỉ gửi tên miền Vercel cho người dùng. API Render vẫn có địa chỉ công khai và kiểm tra quyền ở phía máy chủ.
