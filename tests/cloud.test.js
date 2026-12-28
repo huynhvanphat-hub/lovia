@@ -31,23 +31,12 @@ test('API requires explicit cloud configuration and verifies TLS identity', () =
   )
 })
 
-test('Vercel routes the entire API through one public origin', async () => {
-  const old = process.env.LOVIA_API_ORIGIN
-  try {
-    delete process.env.LOVIA_API_ORIGIN
-    const production = await import('../vercel.ts?production')
-    assert.deepEqual(production.config.rewrites, [
-      { source: '/api/:path*', destination: 'https://lovia-api-j7fq.onrender.com/api/:path*' },
-    ])
-    process.env.LOVIA_API_ORIGIN = backend + '/'
-    const { config } = await import('../vercel.ts?ok')
-    assert.deepEqual(config.rewrites, [{ source: '/api/:path*', destination: backend + '/api/:path*' }])
-    process.env.LOVIA_API_ORIGIN = 'http://bad.example.com'
-    await assert.rejects(import('../vercel.ts?invalid'), /LOVIA_API_ORIGIN/)
-  } finally {
-    if (old === undefined) delete process.env.LOVIA_API_ORIGIN
-    else process.env.LOVIA_API_ORIGIN = old
-  }
+test('Vercel routes the entire API through one public origin', () => {
+  const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'))
+  assert.deepEqual(config.rewrites, [
+    { source: '/api/:path*', destination: 'https://lovia-api-j7fq.onrender.com/api/:path*' },
+  ])
+  assert.throws(() => readFileSync(new URL('../vercel.ts', import.meta.url)), { code: 'ENOENT' })
 })
 
 test('CORS accepts only configured Lovia origins and supports credentialed preflights', async (t) => {

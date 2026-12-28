@@ -4,7 +4,7 @@ Người dùng truy cập địa chỉ Vercel. React gọi `/api/…` trên cùn
 
 ## 1. Chuẩn bị kho mã riêng tư
 
-Giải nén `Lovia-deploy.zip` vào một thư mục mới và dùng [GitHub Desktop](https://desktop.github.com/) để tạo repository tại đó. Chọn **Publish repository** và giữ **Keep this code private**. Kiểm tra ở thư mục gốc trên GitHub có `package.json`, `render.yaml`, `vercel.ts` và `server/mysql/schema.sql`. Không đưa thư mục dự án gốc, tệp .env, bản sao SQL cá nhân hoặc thư mục .data lên GitHub.
+Giải nén `Lovia-deploy.zip` vào một thư mục mới và dùng [GitHub Desktop](https://desktop.github.com/) để tạo repository tại đó. Chọn **Publish repository** và giữ **Keep this code private**. Kiểm tra ở thư mục gốc trên GitHub có `package.json`, `render.yaml`, `vercel.json` và `server/mysql/schema.sql`. Không đưa thư mục dự án gốc, tệp .env, bản sao SQL cá nhân hoặc thư mục .data lên GitHub.
 
 Vercel đã cấp `https://lovia-ruddy.vercel.app` cho dự án `lovia`. Nếu dùng tên miền khác, sửa FRONTEND_ORIGINS trong `render.yaml` và đồng bộ Blueprint.
 
@@ -50,7 +50,7 @@ WHERE id = 123 AND email = 'ban@example.com' AND is_verified = 1 AND is_active =
 
 ## 4. Xuất bản React
 
-Tại [Vercel](https://vercel.com/dashboard), mở dự án đã kết nối với kho GitHub, giữ thư mục gốc, chọn Vite, Node 24 và gói Hobby cho dự án cá nhân. [Cấu hình chuyển tiếp](https://vercel.com/docs/rewrites) trong `vercel.ts` dùng mặc định `https://lovia-api-j7fq.onrender.com`. Để đổi máy chủ, đặt **LOVIA_API_ORIGIN** thành URL gốc Render mới và triển khai lại Vercel.
+Tại [Vercel](https://vercel.com/dashboard), mở dự án đã kết nối với kho GitHub, giữ thư mục gốc, chọn Vite, Node 24 và gói Hobby cho dự án cá nhân. [Cấu hình chuyển tiếp](https://vercel.com/docs/rewrites) trong `vercel.json` dùng `https://lovia-api-j7fq.onrender.com`. Để đổi máy chủ, đổi tên miền trong `rewrites[0].destination`, giữ nguyên `/api/:path*` và triển khai lại Vercel. Biến LOVIA_API_ORIGIN chỉ dùng cho lệnh thiết lập lịch kiểm tra.
 
 Đối chiếu tên miền Production với FRONTEND_ORIGINS trên Render. Tại [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients) thêm đúng địa chỉ Vercel vào **Authorized JavaScript origins**. Dùng địa chỉ Production khi đăng nhập.
 
@@ -72,4 +72,4 @@ Nếu muốn tạo lịch bằng lệnh, lấy API key ở Settings của cron-j
 
 - [Render Free](https://render.com/docs/free) ngủ sau 15 phút không nhận yêu cầu và chia sẻ 750 giờ mỗi tháng trong workspace. Một dịch vụ chạy cả tháng 31 ngày dùng 744 giờ. Lịch ping có thể gián đoạn. Tệp trên Render, video xuất tạm và phiên khách cục bộ có thể mất khi dịch vụ ngủ, khởi động lại hoặc triển khai lại. Tài khoản và dữ liệu SQL nằm trên TiDB.
 - [TiDB Starter](https://docs.pingcap.com/tidbcloud/serverless-limitations/) có giới hạn lưu trữ và truy vấn. Theo dõi mức sử dụng của cả ba dịch vụ và các API bổ sung. Để giữ chi phí bằng 0, giữ gói miễn phí, tắt tùy chọn nâng cấp tự động và giới hạn chi tiêu nếu có.
-- Khi có tên miền riêng, thêm tên miền chính vào Vercel, thêm `api.tenmien.vn` vào Render nếu cần và đặt DNS theo từng dashboard. Cập nhật FRONTEND_ORIGINS và Google với tên miền chính. Có thể cho phép đồng thời hai tên miền bằng dấu phẩy. Nếu đổi LOVIA_API_ORIGIN sang subdomain API thì triển khai lại Vercel và cập nhật URL lịch kiểm tra.
+- Khi có tên miền riêng, thêm tên miền chính vào Vercel, thêm `api.tenmien.vn` vào Render nếu cần và đặt DNS theo từng dashboard. Cập nhật FRONTEND_ORIGINS và Google với tên miền chính. Có thể cho phép đồng thời hai tên miền bằng dấu phẩy. Nếu chuyển sang tên miền API mới, sửa `vercel.json`, triển khai lại và cập nhật URL lịch kiểm tra.
