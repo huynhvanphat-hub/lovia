@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowUpRight, Link2, LoaderCircle, Music2, Search, Check } from 'lucide-react'
-import { api, CapIcon, Modal } from './ui'
+import { appTarget, api, CapIcon, Modal } from './ui'
 import { tiktokUrl } from '../shared/tiktok'
 import './template-search.css'
 
@@ -115,14 +115,14 @@ export function TemplateResults({ query, renderCards, add, notice }) {
         <div className="away-buttons">
           <a
             href={'/api/capcut-search?' + new URLSearchParams({ q: query })}
-            target="_blank"
+            target={appTarget}
             rel="noopener noreferrer"
           >
             <CapIcon />
             <span>Tìm mẫu {query} trên CapCut</span>
             <ArrowUpRight size={16} />
           </a>
-          <a href={tiktokUrl(tt)} target="_blank" rel="noopener noreferrer">
+          <a href={tiktokUrl(tt)} target={appTarget} rel="noopener noreferrer">
             <Music2 size={17} />
             <span>Tìm mẫu {query} trên TikTok</span>
             <ArrowUpRight size={16} />
@@ -149,7 +149,7 @@ export function TemplateResults({ query, renderCards, add, notice }) {
           <h3>Link cộng đồng · {shared.length}</h3>
           <div className="shared-tiles">
             {shared.map((link) => (
-              <a key={link.url} target="_blank" rel="noopener noreferrer nofollow ugc" href={link.url}>
+              <a key={link.url} target={appTarget} rel="noopener noreferrer nofollow ugc" href={link.url}>
                 {link.source === 'CapCut' ? <CapIcon /> : <Music2 size={20} />}
                 <span>
                   <strong>{link.label}</strong>

@@ -554,5 +554,20 @@ export function geoapify(key, request = fetch) {
       })
     )
   }
-  return { suggest, search, nearby, routes, originPoint, reverse, lookupMapText }
+  // Fallback only. Never pass arbitrary paths, query parameters or upstream errors through.
+  async function mapTile({ z, x, y }) {
+    if (![z, x, y].every((v) => /^(0|[1-9]\d{0,5})$/.test(v)) || +z > 19 || +x >= 2 ** z || +y >= 2 ** z)
+      throw new HttpError(400, 'Tọa độ bản đồ không hợp lệ.')
+    const url = new URL(`https://maps.geoapify.com/v1/tile/osm-bright/${z}/${x}/${y}.png`)
+    url.searchParams.set('apiKey', key)
+    try {
+      const res = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(8000) })
+      if (res.ok && res.headers.get('content-type')?.startsWith('image/png'))
+        return Buffer.from(await res.arrayBuffer())
+    } catch {
+      // The fetch error may contain the server-only key.
+    }
+    throw new HttpError(502, 'Chưa tải được nền bản đồ.')
+  }
+  return { suggest, search, nearby, routes, originPoint, reverse, lookupMapText, mapTile }
 }

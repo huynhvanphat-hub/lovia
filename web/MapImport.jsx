@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link2, LoaderCircle, MapPin, X, ArrowUpRight } from 'lucide-react'
-import { api } from './ui'
-import { mapsUrl } from './DateMap'
+import { appTarget, api } from './ui'
+import { mapsUrl } from '../shared/travel'
 
 export default function MapImport({ term, onSave, managed }) {
   const [expanded, toggle] = useState(false)
@@ -79,7 +79,7 @@ export default function MapImport({ term, onSave, managed }) {
           {draft && (
             <>
               <div className="import-position">
-                <a className="textbtn" href={mapsUrl(coords)} target="_blank" rel="noreferrer">
+                <a className="textbtn" href={mapsUrl(coords)} target={appTarget} rel="noreferrer">
                   <MapPin size={16} />
                   {coords}
                   <ArrowUpRight size={14} />

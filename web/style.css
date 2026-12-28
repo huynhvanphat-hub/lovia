@@ -788,15 +788,12 @@ footer.container {
   .searchbox {
     width: 100%;
     margin-top: auto;
-    height: 43px;
+    height: 54px;
     flex-shrink: 0;
     padding: 4px 4px 4px 14px;
   }
-  .searchbox input,
   .caplink {
     font-size: 12px;
-  }
-  .caplink {
     gap: 5px;
   }
   .caplink svg {
@@ -881,5 +878,26 @@ footer.container {
   * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  /* Avoid focus zoom on iOS, including fields in lazy-loaded dialogs. */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+  .searchbox {
+    min-height: 54px;
+    padding-block: 4px;
+  }
+  .search-btn {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+  .caplink {
+    min-height: 44px;
   }
 }

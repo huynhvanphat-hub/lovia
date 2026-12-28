@@ -1,28 +1,9 @@
+import { appTarget } from './ui'
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, LocateFixed, Route } from 'lucide-react'
-import { modes } from '../shared/travel'
+import { mapsBase, mapsUrl, addressOf } from '../shared/travel'
 
 const OpenDateMap = React.lazy(() => import('./OpenDateMap'))
-const mapsBase = 'https://www.google.com/maps'
-export function mapsUrl(query, id, directions = false, origin) {
-  const key = directions ? 'destination' : 'query'
-  const params = new URLSearchParams({ api: '1', [key]: query })
-  if (id && !id.startsWith('geo_')) params.set(key + '_place_id', id)
-  if (directions && origin) {
-    const start = origin.route?.originLocation ?? origin.location
-    params.set(
-      'origin',
-      id?.startsWith('geo_') && start ? [start.latitude, start.longitude].join(',') : origin.text.trim()
-    )
-    if (origin.placeId && !origin.placeId.startsWith('geo_')) params.set('origin_place_id', origin.placeId)
-    params.set('travelmode', modes[origin.mode].maps)
-  }
-  return mapsBase + (directions ? '/dir/' : '/search/') + '?' + params
-}
-export const addressOf = (place) =>
-  place.pin || place.source === 'lovia' || place.source === 'goong'
-    ? [place.location.latitude.toFixed(6), place.location.longitude.toFixed(6)].join(',')
-    : [place.name, place.address].filter(Boolean).join(', ')
 
 let mapsLoad
 function loadMaps(key) {
@@ -111,6 +92,7 @@ function Interactive({ config, places, selected, trips, open, onFail }) {
       ])
       if (stopped) return
       const map = new Map(node.current, {
+        gestureHandling: 'cooperative',
         mapId: config.mapId,
         center: { lat: 10.77, lng: 106.69 },
         zoom: 13,
@@ -248,11 +230,14 @@ export default function DateMap({
           referrerPolicy="strict-origin-when-cross-origin"
         />
       )}
-      {(geo || interactive) && (
-        <a className="map-out" href={mapsUrl(text, selected?.id)} target="_blank" rel="noopener noreferrer">
-          Mở trên Google Maps <ArrowUpRight size={16} />
-        </a>
-      )}
+      <a
+        className="map-out"
+        href={mapsUrl(text, selected?.id)}
+        target={appTarget}
+        rel="noopener noreferrer"
+      >
+        Mở trên Google Maps <ArrowUpRight size={16} />
+      </a>
       {!interactive && trips.some((t) => t.route?.encodedPolyline) && (
         <span className="map-notice">Bản đồ nhúng chỉ hiển thị điểm hẹn.</span>
       )}

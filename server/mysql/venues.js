@@ -1,3 +1,4 @@
+import { addressOf, mapsUrl } from '../../shared/travel.js'
 import { parseShare } from '../template-links.js'
 import { input } from '../places.js'
 import { normalize } from '../../shared/search.js'
@@ -6,7 +7,7 @@ import { rows, one } from './connect.js'
 
 export async function insertPlace(c, owner, p, alias, category = 'khac', approved = false, review = null) {
   const { latitude, longitude } = p.location
-  const url = 'https://www.google.com/maps/search/?api=1&query=' + latitude + ',' + longitude
+  const url = mapsUrl(addressOf(p))
   await rows(
     c,
     `INSERT INTO places(id,name,name_no_accent,address,lat,lng,category,gmap_url,tiktok_url,status,alias,owner_key,website)

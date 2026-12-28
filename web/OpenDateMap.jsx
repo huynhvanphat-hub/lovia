@@ -64,42 +64,89 @@ function separatePins(map, markers, places) {
   }
 }
 
+// Keep the markers and route layers when the mobile network blocks or stalls a tile host.
+function attachTiles(map, setTileError) {
+  let layer, timer
+  function clear() {
+    clearTimeout(timer)
+    if (layer) {
+      layer.remove()
+      layer.off()
+    }
+  }
+  function load(backup = false) {
+    clear()
+    setTileError(false)
+    const source = backup
+      ? '/api/map-tiles/{z}/{x}/{y}.png'
+      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+    const failed = () => {
+      clearTimeout(timer)
+      if (backup) setTileError(true)
+      else load(true)
+    }
+    layer = L.tileLayer(source, {
+      maxZoom: 19,
+      attribution:
+        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a>',
+    })
+    layer.on('loading', () => {
+      clearTimeout(timer)
+      timer = setTimeout(failed, 10000)
+    })
+    layer.on('load', () => clearTimeout(timer))
+    layer.on('tileerror', failed)
+    layer.addTo(map)
+  }
+  load()
+  return clear
+}
+
 export default function OpenDateMap({ places, selected, trips, open, center, bounds, loading, children }) {
   const node = useRef(),
     instance = useRef(),
     onPick = useRef(open),
     extent = useRef()
   const [tileError, setTileError] = useState(false)
+  const [attempt, retry] = useState(0)
+  const [sizeVersion, resized] = useState(0)
   const [lookup, setLookup] = useState('')
   onPick.current = open
   useEffect(() => {
-    const map = L.map(node.current, { scrollWheelZoom: false, zoomControl: false }).setView(
-      [10.775, 106.695],
-      13
-    )
+    const map = L.map(node.current, {
+      dragging: !window.matchMedia('(pointer: coarse), (max-width: 760px)').matches,
+      scrollWheelZoom: false,
+      zoomControl: false,
+      trackResize: false,
+    }).setView([10.775, 106.695], 13)
     instance.current = map
     L.control.zoom({ position: 'bottomright' }).addTo(map)
-    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a>',
-    })
-    let loaded = false
-    tiles.on('tileload', () => {
-      loaded = true
-      setTileError(false)
-    })
-    tiles.on('load', () => {
-      if (!loaded) setTileError(true)
-    })
-    tiles.addTo(map)
-    const resize = new ResizeObserver(() => map.invalidateSize())
-    resize.observe(node.current)
+    map.on('resize', () => resized((v) => v + 1))
     return () => {
-      resize.disconnect()
       map.remove()
+      instance.current = null
     }
   }, [])
+  useEffect(() => attachTiles(instance.current, setTileError), [attempt])
+  useEffect(() => {
+    const map = instance.current
+    let timer
+    function schedule() {
+      clearTimeout(timer)
+      timer = setTimeout(() => map.invalidateSize({ animate: false }), 250)
+    }
+    schedule()
+    const observer = new ResizeObserver(schedule)
+    observer.observe(node.current)
+    window.addEventListener('orientationchange', schedule)
+    window.addEventListener('pageshow', schedule)
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+      window.removeEventListener('orientationchange', schedule)
+      window.removeEventListener('pageshow', schedule)
+    }
+  }, [places, selected, loading, center, bounds, trips])
   useEffect(() => {
     const map = instance.current
     setLookup('')
@@ -193,7 +240,7 @@ export default function OpenDateMap({ places, selected, trips, open, center, bou
       cleanup?.()
       group.remove()
     }
-  }, [places, selected, center, bounds])
+  }, [places, selected, center, bounds, sizeVersion])
   function focus() {
     const map = instance.current
     const dest = point(selected.location)
@@ -233,7 +280,7 @@ export default function OpenDateMap({ places, selected, trips, open, center, bou
     return () => {
       group.remove()
     }
-  }, [selected, trips])
+  }, [selected, trips, sizeVersion])
   return (
     <>
       <div ref={node} className="map leaflet-date" aria-label="Bản đồ địa điểm hẹn hò" />
@@ -249,9 +296,14 @@ export default function OpenDateMap({ places, selected, trips, open, center, bou
           </button>
         </div>
       )}
-      {loading || lookup || (tileError && !selected) ? (
+      {tileError && (
+        <button className="map-retry" onClick={() => retry((v) => v + 1)}>
+          Chưa tải được nền. Thử lại
+        </button>
+      )}
+      {loading || lookup ? (
         <span className="map-notice" role="status">
-          {loading ? 'Đang tìm địa điểm…' : lookup || 'Chưa tải được nền bản đồ. Hãy thử mở Google Maps.'}
+          {loading ? 'Đang tìm địa điểm…' : lookup}
         </span>
       ) : (
         children

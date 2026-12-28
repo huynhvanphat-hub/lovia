@@ -223,6 +223,12 @@ export function createApp({
     smallJson,
     mapsHandler((req, signal) => reviewVideos(req.body, signal))
   )
+  if (geo) {
+    api.get('/map-tiles/:z/:x/:y.png', limit(60), async (req, res) => {
+      const tile = await geo.mapTile(req.params)
+      res.set('Cache-Control', 'private, max-age=3600').type('png').send(tile)
+    })
+  }
   api.use('/places', limit(30))
   if (!geo)
     api.get(

@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react'
 import { ArrowUpRight, Music2, Play } from 'lucide-react'
 import { canonical, reviewQuery, tiktokUrl, videoUrl } from '../shared/tiktok'
 import { communityPlace } from '../shared/travel'
-import { api } from './ui'
+import { appTarget, api } from './ui'
 
 export function ReviewSearch({ place, compact = false }) {
   return (
     <a
       className="review-search"
       href={place.tiktokUrl || tiktokUrl(reviewQuery(place.name, place.address))}
-      target="_blank"
+      target={appTarget}
       rel="noopener noreferrer"
       aria-label={'Tìm review ' + place.name + ' trên TikTok'}
     >
@@ -64,7 +64,7 @@ export function PlaceVideos({ place, enabled }) {
             <Play size={14} />
             {active === clip.id ? 'Đóng video' : 'Xem trước'}
           </button>
-          <a href={videoUrl(clip)} target="_blank" rel="noopener noreferrer">
+          <a href={videoUrl(clip)} target={appTarget} rel="noopener noreferrer">
             {clip.source} · @{clip.author} <ArrowUpRight size={14} />
           </a>
         </div>

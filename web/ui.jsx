@@ -51,6 +51,9 @@ export function Modal({ title, children, close, wide = false }) {
   )
 }
 
+// A normal HTTPS link lets the phone hand navigation to the installed app.
+export const appTarget = window.matchMedia('(pointer: coarse)').matches ? '_self' : '_blank'
+
 export function CapIcon() {
   return (
     <svg
@@ -74,7 +77,7 @@ export function CapLink({ template }) {
       className="caplink"
       href={template?.capcut.url || 'https://www.capcut.com/template/couple'}
       rel="noopener noreferrer"
-      target="_blank"
+      target={appTarget}
     >
       <CapIcon />
       {template ? 'Mẫu tương tự trên CapCut' : 'Khám phá thêm trên CapCut'}

@@ -69,6 +69,30 @@ async function setup(t, config = {}) {
   return { user, request }
 }
 
+test('Nền dự phòng chỉ lấy ô PNG hợp lệ, không trả khóa Geoapify cho trình duyệt', async (t) => {
+  const key = 'private-test-key'
+  const calls = []
+  const { request } = await setup(t, {
+    env: { GEOAPIFY_API_KEY: key },
+    request: async (url) => {
+      calls.push(url)
+      if (calls.length > 1) throw new Error(url)
+      return new Response('tile', { headers: { 'Content-Type': 'image/png' } })
+    },
+  })
+  for (const path of ['20/1/2', '2/4/0', '2/0/4', '3/-1/2', '3/1/a'])
+    assert.equal((await request('/map-tiles/' + path + '.png')).status, 400)
+  assert.equal(calls.length, 0)
+  const image = await request('/map-tiles/2/1/2.png?apiKey=other')
+  assert.equal(image.status, 200)
+  assert.equal(image.headers.get('content-type'), 'image/png')
+  assert.equal(await image.text(), 'tile')
+  assert.deepEqual(calls, ['https://maps.geoapify.com/v1/tile/osm-bright/2/1/2.png?apiKey=' + key])
+  const failure = await request('/map-tiles/2/1/2.png')
+  assert.equal(failure.status, 502)
+  assert.ok(!(await failure.text()).includes(key))
+})
+
 test('Tìm clip TikTok theo chủ đề, tên nhạc và đường dẫn, giữ nguyên ID dài', async (t) => {
   const { user } = await setup(t)
   const result = await (await user('/tiktok?q=giut%20giut')).json()

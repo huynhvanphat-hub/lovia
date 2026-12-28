@@ -22,12 +22,12 @@ import {
   ChevronDown,
   LocateFixed,
 } from 'lucide-react'
-import { communityPlace } from '../shared/travel'
-import { api } from './ui'
+import { communityPlace, addressOf, mapsUrl } from '../shared/travel'
+import { appTarget, api } from './ui'
 import { PlaceVideos, ReviewSearch } from './PlaceVideos'
 import MapImport from './MapImport'
 import LoviaReviews from './LoviaReviews'
-import DateMap, { addressOf, mapsUrl } from './DateMap'
+import DateMap from './DateMap'
 import { AddressField, TripInputs, initialOrigins, useTrips, TripSummary } from './TripPlanner'
 import './places.css'
 
@@ -108,7 +108,7 @@ function Details({ selected, close, onScore, videosEnabled }) {
         <a
           className="primary"
           href={mapsUrl(addressOf(place), place.id, true)}
-          target="_blank"
+          target={appTarget}
           rel="noreferrer"
         >
           <Navigation size={16} /> Chỉ đường
@@ -176,12 +176,7 @@ function Details({ selected, close, onScore, videosEnabled }) {
           )}
         </>
       )}
-      <a
-        className="textbtn"
-        href={place.url || mapsUrl(addressOf(place), place.id)}
-        target="_blank"
-        rel="noreferrer"
-      >
+      <a className="textbtn" href={mapsUrl(addressOf(place), place.id)} target={appTarget} rel="noreferrer">
         Xem trên Google Maps <ArrowUpRight size={16} />
       </a>
     </section>
@@ -282,7 +277,7 @@ function PlaceList({ places, selected, open, minimum, filter, order, sort, geo }
               <ReviewSearch place={place} compact />
               <a
                 className="textbtn"
-                target="_blank"
+                target={appTarget}
                 rel="noreferrer"
                 href={mapsUrl(addressOf(place), place.id, true)}
               >
@@ -612,11 +607,11 @@ export default function Places({ config }) {
                       : 'Chọn gợi ý hoặc tìm địa điểm để xem đánh giá và so sánh quãng đường.'}
             </p>
           </div>
-          <a className="soft" href={mapsUrl(target)} target="_blank" rel="noreferrer">
+          <a className="soft" href={mapsUrl(target)} target={appTarget} rel="noreferrer">
             Tìm trên Google Maps <ArrowUpRight size={16} />
           </a>
           {query && external && !trips.length && (
-            <a className="textbtn" href={mapsUrl(target, null, true)} target="_blank" rel="noreferrer">
+            <a className="textbtn" href={mapsUrl(target, null, true)} target={appTarget} rel="noreferrer">
               <Navigation size={16} /> Chỉ đường trên Google Maps
             </a>
           )}

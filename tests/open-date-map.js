@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 
 export async function checkOpenDateMap(browser, url) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 820 }, hasTouch: true })
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 820 },
+    isMobile: true,
+    hasTouch: true,
+  })
   page.setDefaultTimeout(6500)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -18,12 +22,14 @@ export async function checkOpenDateMap(browser, url) {
     location: area.location,
     address: area.text,
   }
-  await page.route('https://tile.openstreetmap.org/**', (route) =>
+  let offline = true
+  const tile = (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>',
     })
-  )
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
+  await page.route('**/api/map-tiles/**', (route) => (offline ? route.abort() : tile(route)))
   await page.route('**/api/me', async (route) => {
     const response = await route.fetch()
     await route.fulfill({
@@ -100,6 +106,26 @@ export async function checkOpenDateMap(browser, url) {
   const region = page.getByLabel('Khu vực muốn đến', { exact: true })
   const search = page.getByRole('button', { name: 'Tìm kiếm', exact: true })
   await map.waitFor()
+  await page.locator('.map-retry').waitFor()
+  offline = false
+  await page.locator('.map-retry').tap()
+  await map.locator('.leaflet-tile-loaded[src*="/api/map-tiles/"]').first().waitFor()
+  assert.equal((await map.boundingBox()).height, 300)
+  assert.ok(await map.evaluate((el) => getComputedStyle(el).touchAction.includes('pan-y')))
+  assert.ok(
+    await page
+      .locator('.places input, .places select')
+      .evaluateAll((fields) => fields.every((el) => parseFloat(getComputedStyle(el).fontSize) >= 16))
+  )
+  for (const item of [search, page.locator('.map-out')]) {
+    const bounds = await item.boundingBox()
+    assert.ok(bounds.width >= 44 && bounds.height >= 44)
+  }
+  await page.setViewportSize({ width: 820, height: 390 })
+  await page.waitForFunction(() => document.querySelector('.leaflet-date').clientWidth > 650)
+  await page.waitForTimeout(350)
+  await page.setViewportSize({ width: 390, height: 820 })
+  await page.waitForTimeout(350)
   await region.fill('thu dau mot')
   await page.getByRole('option', { name: area.text }).tap()
   const tapCenter = async () => {
@@ -154,8 +180,13 @@ export async function checkOpenDateMap(browser, url) {
   await page.locator('.trip-stat').getByText('31,5 km · khoảng 1 giờ 28 phút').waitFor()
   await page.getByText(/điểm đại diện/).waitFor()
   const directions = new URL(await page.locator('.trip-stat a').getAttribute('href'))
-  assert.equal(directions.searchParams.get('origin'), '10.98,106.65')
-  assert.equal(directions.searchParams.get('destination'), '10.97,106.66')
+  assert.equal(directions.searchParams.get('origin'), area.text)
+  assert.equal(directions.searchParams.get('destination'), 'Góc nhỏ, Thủ Dầu Một')
+  assert.ok(!directions.searchParams.has('destination_place_id'))
+  assert.equal(
+    new URL(await page.locator('.map-out').getAttribute('href')).searchParams.get('query'),
+    'Góc nhỏ, Thủ Dầu Một'
+  )
   assert.equal(directions.searchParams.get('travelmode'), 'two-wheeler')
   await page.getByLabel('Địa chỉ người ấy', { exact: true }).fill('')
   assert.equal(taps.length, 1)
@@ -177,6 +208,8 @@ export async function checkOpenDateMap(browser, url) {
   await page.getByRole('button', { name: 'Lưu và chọn địa điểm' }).tap()
   await page.locator('.details h2').getByText('Xưởng Lá').waitFor()
   assert.equal(await page.locator('.place-grid .place').count(), 1)
+  const saved = new URL(await page.locator('.details > a.textbtn').getAttribute('href'))
+  assert.equal(saved.searchParams.get('query'), 'Xưởng Lá, 12 Nguyễn Huệ')
   assert.equal(
     new URL(await page.locator('.details .review-search').getAttribute('href')).searchParams.get('q'),
     'review Xưởng Lá 12 Nguyễn Huệ'

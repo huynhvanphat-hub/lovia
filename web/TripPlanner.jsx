@@ -1,9 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MapPin, Navigation, ChevronDown, X, LoaderCircle, RotateCw } from 'lucide-react'
-import { modes, travelers } from '../shared/travel'
-import { communityPlace } from '../shared/travel'
-import { api } from './ui'
-import { addressOf, mapsUrl } from './DateMap'
+import { modes, travelers, communityPlace, addressOf, mapsUrl } from '../shared/travel'
+import { appTarget, api } from './ui'
 
 function send(path, body, signal) {
   return api(path, {
@@ -318,17 +316,8 @@ export function TripSummary({ trips, selected, enabled, retry, query, external }
             </div>
             <a
               className="textbtn"
-              href={mapsUrl(
-                communityPlace(selected) && selected.location
-                  ? [selected.location.latitude, selected.location.longitude].join(',')
-                  : selected
-                    ? addressOf(selected)
-                    : query,
-                selected?.id,
-                true,
-                t
-              )}
-              target="_blank"
+              href={mapsUrl(selected ? addressOf(selected) : query, selected?.id, true, t)}
+              target={appTarget}
               rel="noreferrer"
               aria-label={'Chỉ đường cho ' + t.label.toLowerCase()}
             >

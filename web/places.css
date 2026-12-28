@@ -233,6 +233,17 @@
   font-weight: 500;
   box-shadow: 0 2px 12px #2f1b5a21;
 }
+.map-retry {
+  position: absolute;
+  z-index: 2;
+  top: 62px;
+  right: 12px;
+  padding: 10px 14px;
+  color: #5625a4;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px #2f1b5a21;
+}
 .map-views {
   left: 13px;
   right: auto;
@@ -568,7 +579,7 @@
     flex-basis: 70%;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .venue-search,
   .trip-fields {
     grid-template-columns: 100%;
@@ -583,8 +594,9 @@
     padding-left: 13px;
   }
   .venue-term .primary {
-    height: 37px;
-    width: 37px;
+    height: 44px;
+    width: 44px;
+    flex: none;
     border-radius: 11px;
     padding: 0;
   }
@@ -596,8 +608,8 @@
     display: block;
   }
   .places .pills button {
-    height: 34px;
-    font-size: 12px;
+    height: 44px;
+    font-size: 13px;
     gap: 6px;
   }
   .trip-inputs {
@@ -618,19 +630,71 @@
     gap: 8px;
     padding: 0 9px;
   }
-  .places input {
-    font-size: 13px;
+  .places .clear-field {
+    width: 36px;
+    height: 40px;
   }
   .mode-select {
+    min-height: 44px;
+    flex-shrink: 0;
     font-size: 12px;
     padding-left: 9px;
     gap: 3px;
   }
   .map-panel {
-    height: clamp(274px, 42svh, 370px);
+    height: auto;
+    background: white;
   }
-  .map-panel .map-out {
-    display: none;
+  .map-panel .map {
+    height: 300px;
+  }
+  .map-panel .map-out,
+  .map-panel .map-retry {
+    position: static;
+    width: 100%;
+    min-height: 48px;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 600;
+    background: #f4f0ff;
+    color: #5726b8;
+  }
+  .map-panel .map-retry {
+    background: white;
+  }
+  .map-panel .map-notice {
+    bottom: auto;
+    top: 202px;
+  }
+  .map-panel .map-preview {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    box-shadow: none;
+  }
+  .map-panel .map-preview .round {
+    width: 44px;
+    height: 44px;
+    margin-top: 0;
+  }
+  .map-panel .map-preview .review-search {
+    padding-block: 0;
+    bottom: 0;
+    align-items: center;
+  }
+  .map-panel .preview-info {
+    padding-bottom: 14px;
+  }
+  .map-panel .leaflet-date .leaflet-control-zoom a {
+    width: 44px;
+    height: 44px;
+  }
+  .place-filters select,
+  .map-views button,
+  .places :is(.textbtn, .primary, .soft, .review-search, .review-video a) {
+    min-height: 44px;
   }
   .trip-summary,
   .details,
@@ -650,8 +714,8 @@
   }
   .details-top > .primary {
     order: 3;
-    height: 35px;
-    font-size: 12px;
+    height: 44px;
+    font-size: 14px;
   }
   .review-list {
     grid-auto-columns: 88%;
@@ -666,9 +730,9 @@
   .place-filters {
     gap: 7px;
     max-width: 100%;
+    flex-wrap: wrap;
   }
   .place-filters select {
-    font-size: 12px;
     padding-right: 23px;
   }
   .place-filters label {
@@ -887,7 +951,7 @@
 .review-stars small {
   margin-left: 8px;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .community {
     grid-template-columns: 100%;
   }

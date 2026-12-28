@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowUpRight, Music2 } from 'lucide-react'
-import { api } from './ui'
+import { appTarget, api } from './ui'
 export { tiktokUrl } from '../shared/tiktok'
 
 export function useTikTokClips(query) {
@@ -51,7 +51,7 @@ export function TikTokCard({ clip, suspended }) {
         <Music2 size={14} />
         TikTok
       </p>
-      <a className="cc-open" href={clip.url} target="_blank" rel="noopener noreferrer">
+      <a className="cc-open" href={clip.url} target={appTarget} rel="noopener noreferrer">
         Xem trên TikTok <ArrowUpRight size={16} />
       </a>
     </article>

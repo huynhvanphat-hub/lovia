@@ -56,13 +56,15 @@ Các đường dẫn dưới đây có tiền tố `/api`. Xem [MySQL](MYSQL.md)
 
 ## Chế độ Geoapify
 
+Leaflet tải nền từ OpenStreetMap. Nếu gặp lỗi hoặc chờ quá 10 giây, ứng dụng chuyển sang `GET /map-tiles/{z}/{x}/{y}.png` qua cùng tên miền. Backend dùng `GEOAPIFY_API_KEY` trên Render để lấy ảnh PNG Geoapify. Vercel chuyển tiếp `/api/*` và không cần chứa khóa. Mức thu phóng từ 0 đến 19, chỉ số x và y từ 0 đến 2ᶻ − 1. Giới hạn 60 yêu cầu/phút cho mỗi IP, trình duyệt có thể lưu ảnh một giờ.
+
 Khi `GET /me` trả `mapProvider: "geoapify"`, dùng danh sách `GET /places` cho tên và vị trí của điểm hẹn. Dùng `GET /places/{id}` để lấy điểm trung bình, tổng lượt và tối đa 30 bình luận gần đây, ưu tiên đánh giá của phiên hiện tại. Gửi `PUT /places/{id}/review` với JSON `{"rating":5,"text":"Không gian yên tĩnh"}` để ghi hoặc cập nhật. Điểm nguyên từ 1 đến 5. Bình luận tối đa 600 ký tự, có thể để trống. Gửi `DELETE /places/{id}/review` để xóa đánh giá của mình.
 
 Khi gọi `POST /routes`, gửi thêm `destination` lấy từ trường `location` của điểm hẹn. Mỗi người có `location` từ gợi ý hoặc trường `address` nhập tay. Tọa độ có dạng `{"latitude":10.75,"longitude":106.67}`. Kết quả Geoapify có `path` là danh sách cặp [vĩ độ, kinh độ] dùng với Leaflet. Kết quả Google có `encodedPolyline`.
 
 ## So sánh đường đi
 
-`GET /me` công bố `mapProvider`, `placesEnabled`, `routesEnabled`, `mapsKey` và `mapId`. Các khóa máy chủ chỉ được dùng trong kết nối đến Google. Dùng `Content-Type: application/json` khi POST và gửi địa chỉ trong phần thân yêu cầu.
+`GET /me` công bố `mapProvider`, `placesEnabled`, `routesEnabled`, `mapsKey` và `mapId`. Khóa dịch vụ phía máy chủ chỉ được gửi tới nhà cung cấp tương ứng. Dùng `Content-Type: application/json` khi POST và gửi địa chỉ trong phần thân yêu cầu.
 
 Ví dụ yêu cầu tới `POST /api/routes`. Thay các mã minh họa bằng Place ID Google trả về.
 

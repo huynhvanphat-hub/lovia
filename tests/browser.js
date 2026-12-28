@@ -142,7 +142,11 @@ try {
     return v && !v.paused && !v.muted && v.currentTime > 0
   })
   await phone.getByRole('button', { name: 'Đóng', exact: true }).click()
-  await phone.locator('.cc-open').first().click()
+  const cardLink = phone.locator('.cc-open').first()
+  assert.ok((await cardLink.boundingBox()).height >= 44)
+  assert.equal(await cardLink.getAttribute('target'), '_self')
+  assert.equal(await cardLink.getAttribute('href'), href)
+  await cardLink.tap()
   await phone.waitForURL((target) => decodeURI(target.href) === decodeURI(href), { timeout: 6500 })
   await phone.close()
   await click('Tạm dừng ' + title)

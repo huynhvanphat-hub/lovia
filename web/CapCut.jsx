@@ -12,7 +12,7 @@ import {
   ArrowUpRight,
   Music2,
 } from 'lucide-react'
-import { Modal, duration } from './ui'
+import { appTarget, Modal, duration } from './ui'
 import { TikTokCard } from './TikTok'
 import './capcut.css'
 
@@ -42,38 +42,6 @@ export function filterWeek(items, category, order) {
   return matches
 }
 
-function openCapCut(e, item) {
-  if (item.platform === 'TikTok') return
-  const templateId = item.url.match(/\/template-detail\/(?:[^/]+\/)?(\d+)$/)?.[1]
-  if (!templateId) return
-  if (
-    e.ctrlKey ||
-    e.metaKey ||
-    e.shiftKey ||
-    e.altKey ||
-    e.button !== 0 ||
-    !(
-      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-    )
-  )
-    return
-  e.preventDefault()
-  const link = 'capcut://template/detail?template_id=' + templateId + '&enter_from=smart_app_banner'
-  const cancel = () => {
-    clearTimeout(timer)
-    document.removeEventListener('visibilitychange', cancel)
-    window.removeEventListener('pagehide', cancel)
-  }
-  const timer = setTimeout(() => {
-    cancel()
-    if (!document.hidden) window.location.assign(item.url)
-  }, 1800)
-  document.addEventListener('visibilitychange', cancel)
-  window.addEventListener('pagehide', cancel)
-  window.location.assign(link)
-}
-
 function Preview({ t, open, suspended }) {
   const box = useRef(null)
   const [visible, setVisible] = useState(false)
@@ -97,6 +65,7 @@ function Preview({ t, open, suspended }) {
       document.removeEventListener('visibilitychange', onChange)
     }
   }, [paused, visible])
+  const SoundAction = t.playback ? 'button' : 'a'
   const Icon = t.unit === 'ảnh' ? Images : Film
   const Control = paused ? Play : Pause
   const christmas = t.topics.includes('christmas')
@@ -117,10 +86,11 @@ function Preview({ t, open, suspended }) {
           onPlaying={() => setPaused(false)}
         />
       )}
-      <button
+      <SoundAction
         className="cc-sound"
-        type="button"
-        onClick={() => open(t)}
+        {...(t.playback
+          ? { type: 'button', onClick: () => open(t) }
+          : { href: t.url, target: appTarget, rel: 'noopener noreferrer' })}
         title={t.playback ? 'Phát từ đầu có tiếng' : 'Xem bản đầy đủ trên ' + (t.platform || 'CapCut')}
         aria-label={
           (t.playback ? 'Phát từ đầu có tiếng · ' : 'Xem trên ' + (t.platform || 'CapCut') + ' · ') + t.name
@@ -129,7 +99,7 @@ function Preview({ t, open, suspended }) {
         <span>
           <Volume2 size={18} />
         </span>
-      </button>
+      </SoundAction>
       <span
         className={christmas ? 'cc-hot cc-noel' : 'cc-hot'}
         title={t.uses ? t.uses.toLocaleString('vi-VN') + ' lượt dùng trên CapCut' : t.badge}
@@ -200,12 +170,9 @@ function FullPreview({ t, player, close }) {
         <a
           className="cc-open"
           href={t.url}
-          target="_blank"
+          target={appTarget}
           rel="noopener noreferrer"
-          onClick={(e) => {
-            player.current?.pause()
-            openCapCut(e, t)
-          }}
+          onClick={() => player.current?.pause()}
         >
           {actionLabel(t)} <ArrowUpRight size={16} />
         </a>
@@ -219,10 +186,6 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
   const cards = combineCards(items, clips)
   const player = useRef(null)
   function open(t) {
-    if (!t.playback) {
-      window.open(t.url, '_blank', 'noopener,noreferrer')
-      return
-    }
     // Start in the click handler so mobile browsers allow audible playback.
     flushSync(() => setSelected(t))
     player.current.play().catch(() => {
@@ -259,9 +222,8 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
               <a
                 className="cc-open"
                 href={t.url}
-                target="_blank"
+                target={appTarget}
                 rel="noopener noreferrer"
-                onClick={(e) => openCapCut(e, t)}
                 title={'Mở ' + t.title + ' của ' + t.author + ' trên ' + (t.platform || 'CapCut')}
               >
                 {actionLabel(t)} <ArrowUpRight size={16} />
