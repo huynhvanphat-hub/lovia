@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { songs } from '../../shared/music.js'
+import { assets } from '../capcut.js'
 import { normalize } from '../../shared/search.js'
 import { categories, mediaFilter, topicKeywords } from '../catalog.js'
 import { parseShare } from '../template-links.js'
@@ -7,8 +10,47 @@ import { one, rows, transaction } from './connect.js'
 
 export const digest = (s) => createHash('sha256').update(s).digest('hex')
 export const templateId = (link) => (/^cc_\d+$/.test(link.key) ? link.key : 'link_' + digest(link.key))
+// Only opt in a weekly preview when its corresponding public mix was shipped.
+function publishedMix(item) {
+  const id = /^cc_(\d{17,20})$/.exec(item.id)?.[1]
+  if (!id || item.preview !== '/capcut/' + id + '.mp4' || !/^\d\d$/.test(item.listenId)) return
+  const file = id + '-' + item.listenId + '.mp4'
+  if (existsSync(new URL(file, assets))) return '/capcut/' + file
+}
+
+// A release can add sound to the current edition without republishing its catalogue.
+export async function syncPreviewUrls(pool, items) {
+  const mixes = new Map()
+  for (const item of items) {
+    const url = publishedMix(item)
+    if (url) mixes.set(item.id, { item, url })
+  }
+  if (!mixes.size) return
+  const candidates = await rows(
+    pool,
+    `SELECT id,preview_url FROM video_templates
+    WHERE kind='weekly' AND edited=0 AND preview_url=CONCAT('/capcut/',SUBSTRING(id,4),'.mp4')
+    AND id IN (${Array.from(mixes.keys(), () => '?').join(',')})`,
+    [...mixes.keys()]
+  )
+  if (!candidates.length) return
+  await transaction(pool, async (c) => {
+    for (const row of candidates) {
+      const { item, url } = mixes.get(row.id)
+      await rows(
+        c,
+        `UPDATE video_templates SET preview_url=?
+        WHERE id=? AND kind='weekly' AND edited=0 AND capcut_url=? AND preview_url=?`,
+        [url, item.id, item.url, item.preview]
+      )
+    }
+  })
+}
+
 function card(t) {
   const meta = t.metadata || {}
+  const mix = /^\/capcut\/(\d{17,20})-(\d\d)\.mp4$/.exec(t.preview_url)
+  const hasMix = mix && t.id === 'cc_' + mix[1] && t.capcut_url?.endsWith('/' + mix[1])
   const video = /\.mp4(?:$|[?#])/i.test(t.preview_url)
   return {
     ...meta,
@@ -19,7 +61,11 @@ function card(t) {
     url: t.capcut_url || t.tiktok_url,
     platform: t.capcut_url ? 'CapCut' : 'TikTok',
     badge: t.badge,
-    preview: video ? t.preview_url : null,
+    // Autoplay the small muted loop. Only request the full MP4 on a user gesture.
+    preview: hasMix ? '/capcut/' + mix[1] + '.mp4' : video ? t.preview_url : null,
+    ...(hasMix && {
+      playback: { url: t.preview_url, track: songs.find((s) => s.id === mix[2])?.title ?? null },
+    }),
     cover: video ? meta.cover || '/heart.svg' : t.preview_url,
     song: t.music_name || 'Âm thanh gốc',
     unit: meta.unit || 'ảnh',
@@ -49,7 +95,7 @@ export async function weeklyInsert(c, t, date, position) {
       normalize(name),
       topics.join(','),
       url,
-      preview,
+      publishedMix(t) || preview,
       seconds,
       count,
       song,

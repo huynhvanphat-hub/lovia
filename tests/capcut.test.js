@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { catalog } from '../server/mysql/catalog.js'
 import { previewSound } from '../server/preview-sound.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -59,4 +60,23 @@ test('Bản đầy đủ ưu tiên video có âm thanh của người dùng và 
   assert.equal(audio.file(item.id), path('.mp4'))
   assert.equal(audio.describe([item])[0].playback.track, null)
   assert.equal(audio.file('../' + item.id), undefined)
+})
+
+test('MP4 công khai có tiếng chỉ được dùng khi nghe thử đúng mẫu', async () => {
+  const t = edition().items[0]
+  const id = t.id.slice(3)
+  const url = '/capcut/' + id + '-01.mp4'
+  const row = { id: t.id, capcut_url: t.url, preview_url: url, tags: '', kind: 'weekly' }
+  const pool = { execute: async () => [[row]] }
+  const feed = catalog(pool).capcut
+  const {
+    items: [card],
+  } = await feed.current()
+  assert.equal(card.preview, t.preview)
+  assert.deepEqual(card.playback, { url, track: 'Thành Đô' })
+  row.preview_url = t.preview
+  assert.equal((await feed.current()).items[0].playback, undefined)
+  row.preview_url = url
+  row.capcut_url = 'https://www.capcut.com/template-detail/other/1234567891234567890'
+  assert.equal((await feed.current()).items[0].playback, undefined)
 })

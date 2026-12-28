@@ -286,6 +286,7 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
         {cards.map((t) => {
           if (t.player) return <TikTokCard key={t.url} clip={t} suspended={Boolean(selected)} />
           const liked = favorites.includes(t.id)
+          const song = audibleId === t.id && t.playback?.track ? 'Nghe thử · ' + t.playback.track : t.song
           return (
             <article key={t.id}>
               <Preview
@@ -312,9 +313,9 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
                   {t.name}
                 </a>
               </h3>
-              <p className="cc-song" title={t.song + ' · Mẫu của ' + t.author}>
+              <p className="cc-song" title={song + ' · Mẫu của ' + t.author}>
                 <Music2 size={14} />
-                <span>{t.song}</span>
+                <span>{song}</span>
               </p>
               <a
                 className="cc-open"

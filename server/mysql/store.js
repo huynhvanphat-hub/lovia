@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { connect, schema, transaction, one, rows } from './connect.js'
-import { catalog, saveLink, weeklyInsert, publishWeek } from './catalog.js'
+import { catalog, saveLink, weeklyInsert, publishWeek, syncPreviewUrls } from './catalog.js'
 import { venues, insertPlace } from './venues.js'
 import { workshops } from '../workshops.js'
 import { edition } from '../capcut.js'
@@ -68,6 +68,7 @@ export async function initialize(env, legacy) {
     stage = 'đồng bộ mẫu video'
     const last = await one(pool, 'SELECT MAX(edition) AS dt FROM video_templates')
     if (!last.dt || last.dt < seed.date) await publishWeek(pool, seed)
+    else await syncPreviewUrls(pool, seed.items)
     return { pool, ...catalog(pool), ...venues(pool) }
   } catch (e) {
     e.loviaStage = stage
