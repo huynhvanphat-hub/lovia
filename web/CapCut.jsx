@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import {
   Volume2,
+  VolumeX,
+  Maximize2,
   Flame,
   TreePine,
   Images,
@@ -42,64 +44,141 @@ export function filterWeek(items, category, order) {
   return matches
 }
 
-function Preview({ t, open, suspended }) {
+function stayOnCard(e) {
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+function Preview({ t, open, suspended, audible, setAudible }) {
   const box = useRef(null)
   const [visible, setVisible] = useState(false)
   const [failed, setFailed] = useState(false)
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const video = useRef(null)
+  const [full, setFull] = useState(false)
+  const [notice, setNotice] = useState('')
+  const src = full ? t.playback.url : t.preview
+  // Weekly clips are silent. Admin-supplied MP4s can include their own audio.
+  const silent = !t.playback && (!src || src.startsWith('/capcut/'))
   useEffect(() => {
-    const io = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0 })
+    const io = new IntersectionObserver(([entry]) => {
+      setVisible(entry.isIntersecting)
+      if (!entry.isIntersecting) setFull(false)
+    })
     io.observe(box.current)
+    return () => io.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 2600)
+    return () => clearTimeout(timer)
+  }, [notice])
+  useEffect(() => {
+    if (!visible || suspended) return
+    const mute = () => setAudible((id) => (id === t.id ? null : id))
     const onChange = () => {
-      if (document.hidden) video.current?.pause()
-      else if (!paused)
+      if (document.hidden) {
+        video.current?.pause()
+        mute()
+      } else if (!paused)
         video.current?.play().catch((error) => {
           if (error.name === 'NotAllowedError') setPaused(true)
         })
     }
-    if (visible && !document.hidden && !paused) onChange()
+    if (!document.hidden && !paused) onChange()
     document.addEventListener('visibilitychange', onChange)
     return () => {
-      io.disconnect()
       document.removeEventListener('visibilitychange', onChange)
     }
-  }, [paused, visible])
-  const SoundAction = t.playback ? 'button' : 'a'
+  }, [paused, visible, suspended])
+  useEffect(() => {
+    return () => setAudible((id) => (id === t.id ? null : id))
+  }, [visible, suspended, t.id, setAudible])
+
+  function toggleSound(e) {
+    stayOnCard(e)
+    if (audible) {
+      setAudible(null)
+      return
+    }
+    if (silent || (failed && !t.playback)) {
+      setNotice('Mẫu này chưa có âm thanh trên Lovia.')
+      return
+    }
+    // Commit the source change before play() while the tap is still a user gesture.
+    flushSync(() => {
+      setNotice('')
+      setFailed(false)
+      setFull(Boolean(t.playback))
+      setAudible(t.id)
+    })
+    const el = video.current
+    el?.play().catch((error) => {
+      if (video.current !== el || el.muted || error.name === 'AbortError') return
+      setAudible(null)
+      setNotice('Chưa phát được âm thanh. Chạm để thử lại.')
+      setPaused(true)
+    })
+  }
+  const Sound = audible ? Volume2 : VolumeX
+  const soundLabel = audible ? 'Tắt tiếng' : 'Bật tiếng'
   const Icon = t.unit === 'ảnh' ? Images : Film
   const Control = paused ? Play : Pause
   const christmas = t.topics.includes('christmas')
   return (
     <div className="cc-preview" ref={box}>
       <img src={t.cover} loading="lazy" alt="" />
-      {visible && t.preview && !suspended && !failed && (
+      {visible && src && !suspended && !failed && (
         <video
+          key={src}
           ref={video}
-          src={t.preview}
+          src={src}
           poster={t.cover}
           autoPlay={!paused && !document.hidden}
-          muted
+          muted={!audible}
           loop
           playsInline
           preload={paused ? 'none' : 'auto'}
-          onError={() => setFailed(true)}
+          onError={() => {
+            setAudible((id) => (id === t.id ? null : id))
+            if (full) {
+              setFull(false)
+              setNotice('Chưa tải được bản có tiếng.')
+            } else setFailed(true)
+          }}
           onPlaying={() => setPaused(false)}
         />
       )}
-      <SoundAction
+      <button
+        type="button"
         className="cc-sound"
-        {...(t.playback
-          ? { type: 'button', onClick: () => open(t) }
-          : { href: t.url, target: appTarget, rel: 'noopener noreferrer' })}
-        title={t.playback ? 'Phát từ đầu có tiếng' : 'Xem bản đầy đủ trên ' + (t.platform || 'CapCut')}
-        aria-label={
-          (t.playback ? 'Phát từ đầu có tiếng · ' : 'Xem trên ' + (t.platform || 'CapCut') + ' · ') + t.name
-        }
+        onClick={toggleSound}
+        aria-label={soundLabel + ' · ' + t.name}
+        aria-pressed={audible}
+        title={silent ? 'Bản xem trước không tiếng' : soundLabel}
       >
         <span>
-          <Volume2 size={18} />
+          <Sound size={18} />
         </span>
-      </SoundAction>
+      </button>
+      {notice && (
+        <span role="status" className="cc-notice">
+          {notice}
+        </span>
+      )}
+      {t.playback && (
+        <button
+          className="cc-expand"
+          type="button"
+          aria-label={'Xem toàn màn hình · ' + t.name}
+          onClick={(e) => {
+            stayOnCard(e)
+            open(t)
+          }}
+        >
+          <Maximize2 size={17} />
+        </button>
+      )}
       <span
         className={christmas ? 'cc-hot cc-noel' : 'cc-hot'}
         title={t.uses ? t.uses.toLocaleString('vi-VN') + ' lượt dùng trên CapCut' : t.badge}
@@ -109,7 +188,7 @@ function Preview({ t, open, suspended }) {
         {!!t.uses && <span>{counts.format(t.uses).replace('.', ',')}</span>}
       </span>
       <div className="meta">
-        {failed || !t.preview ? (
+        {failed || !src ? (
           <span>{duration(t.seconds)}</span>
         ) : (
           <button
@@ -183,11 +262,15 @@ function FullPreview({ t, player, close }) {
 
 export function CapCards({ items, favorites, toggle, clips = [] }) {
   const [selected, setSelected] = useState(null)
+  const [audibleId, setAudible] = useState(null)
   const cards = combineCards(items, clips)
   const player = useRef(null)
   function open(t) {
     // Start in the click handler so mobile browsers allow audible playback.
-    flushSync(() => setSelected(t))
+    flushSync(() => {
+      setAudible(null)
+      setSelected(t)
+    })
     player.current.play().catch(() => {
       /* Native controls remain available if playback is blocked. */
     })
@@ -205,16 +288,30 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
           const liked = favorites.includes(t.id)
           return (
             <article key={t.id}>
-              <Preview t={t} open={open} suspended={Boolean(selected)} />
+              <Preview
+                t={t}
+                open={open}
+                suspended={Boolean(selected)}
+                audible={audibleId === t.id}
+                setAudible={setAudible}
+              />
               <button
                 className={'heart ' + (liked ? 'liked' : '')}
                 aria-pressed={liked}
                 aria-label={(liked ? 'Bỏ lưu ' : 'Lưu ') + t.name}
-                onClick={() => toggle(t.id)}
+                type="button"
+                onClick={(e) => {
+                  stayOnCard(e)
+                  toggle(t.id)
+                }}
               >
                 <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
               </button>
-              <h3 title={t.name}>{t.name}</h3>
+              <h3 title={t.name}>
+                <a href={t.url} target={appTarget} rel="noopener noreferrer">
+                  {t.name}
+                </a>
+              </h3>
               <p className="cc-song" title={t.song + ' · Mẫu của ' + t.author}>
                 <Music2 size={14} />
                 <span>{t.song}</span>

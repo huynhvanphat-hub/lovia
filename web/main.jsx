@@ -311,8 +311,8 @@ function Discover({ categories, cardProps, weekly, showMusic, track, clearMusic,
             )}
             {picks.length > 0 && (
               <p className="cc-foot">
-                Chọn lọc ngày {weekly.date.split('-').reverse().join('/')} · Chạm vào video hoặc nút loa để
-                xem từ đầu có tiếng. Nhạc nghe thử có thể khác bản gốc.
+                Chọn lọc ngày {weekly.date.split('-').reverse().join('/')} · Chạm vào video để bật hoặc tắt
+                tiếng nếu có bản nghe thử. Nhạc nghe thử có thể khác bản gốc.
               </p>
             )}
           </>

@@ -66,6 +66,7 @@
 .cc-sound:focus-visible {
   outline-offset: -4px;
 }
+.cc-expand,
 .cc-sound span {
   position: absolute;
   bottom: 55px;
@@ -79,7 +80,34 @@
   height: 36px;
   width: 36px;
 }
-.cc-sound:hover span,
+.cc-expand {
+  left: 12px;
+  right: auto;
+  z-index: 2;
+}
+.cc-notice {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 8px;
+  right: 8px;
+  background: #160f25dd;
+  color: white;
+  font-size: 13px;
+  padding: 8px;
+  text-align: center;
+  border-radius: 10px;
+}
+.cc-grid h3 a {
+  display: inline;
+}
+.cc-grid h3 a:hover {
+  color: var(--violet);
+}
+.cc-expand:hover,
+.cc-sound[aria-pressed='true'] span,
 .cc-sound:focus-visible span {
   background: var(--violet);
 }
@@ -260,8 +288,17 @@ dialog:has(.cc-full) .modal-top h2 {
   .cc-sound span {
     right: 8px;
     bottom: 41px;
-    width: 32px;
-    height: 32px;
+  }
+  .cc-expand {
+    left: 8px;
+    bottom: 41px;
+  }
+  .cc-expand::before,
+  .cc-grid .heart::before {
+    content: '';
+    position: absolute;
+    width: 44px;
+    height: 44px;
   }
 }
 @media (max-width: 455px) {
