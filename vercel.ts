@@ -1,4 +1,5 @@
-const backend = process.env.LOVIA_API_ORIGIN?.trim()
+// The production API is public. Only Render has access to database credentials.
+const backend = process.env.LOVIA_API_ORIGIN?.trim() || 'https://lovia-api-j7fq.onrender.com'
 if (!backend || !/^https:\/\/[a-z0-9.-]+\/?$/i.test(backend)) {
   throw Error('LOVIA_API_ORIGIN phải là địa chỉ HTTPS gốc của API Render.')
 }

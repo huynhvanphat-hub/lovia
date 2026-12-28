@@ -34,6 +34,11 @@ test('API requires explicit cloud configuration and verifies TLS identity', () =
 test('Vercel routes the entire API through one public origin', async () => {
   const old = process.env.LOVIA_API_ORIGIN
   try {
+    delete process.env.LOVIA_API_ORIGIN
+    const production = await import('../vercel.ts?production')
+    assert.deepEqual(production.config.rewrites, [
+      { source: '/api/:path*', destination: 'https://lovia-api-j7fq.onrender.com/api/:path*' },
+    ])
     process.env.LOVIA_API_ORIGIN = backend + '/'
     const { config } = await import('../vercel.ts?ok')
     assert.deepEqual(config.rewrites, [{ source: '/api/:path*', destination: backend + '/api/:path*' }])
