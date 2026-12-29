@@ -170,11 +170,6 @@ header .user-btn {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.manage-scope a {
-  color: #602ec9;
-  font-weight: 600;
-  text-decoration: underline;
-}
 .manage-tabs {
   justify-content: start;
   border-bottom: 1px solid var(--line);

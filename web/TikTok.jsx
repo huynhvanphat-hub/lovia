@@ -3,7 +3,7 @@ import { ArrowUpRight, Music2 } from 'lucide-react'
 import { appTarget, api } from './ui'
 export { tiktokUrl } from '../shared/tiktok'
 
-export function useTikTokClips(query) {
+export function useTikTokClips(query, revision) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -18,7 +18,7 @@ export function useTikTokClips(query) {
         if (!controller.signal.aborted) setResult({ query, error: true })
       })
     return () => controller.abort()
-  }, [query, attempt])
+  }, [query, attempt, revision])
   const current = result?.query === query ? result : null
   return {
     clips: current?.clips ?? [],

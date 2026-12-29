@@ -29,14 +29,12 @@ const fields = {
     ['tiktok_url', 'Link TikTok review (tùy chọn)', 'url'],
   ],
 }
-const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-const website = 'https://lovia-vn.vercel.app/'
-
-export default function Admin({ user, refresh }) {
+export default function Admin({ user, refresh, globalVisibility }) {
   const [tab, setTab] = useState('templates')
   const [list, setList] = useState([])
   const [filter, setFilter] = useState(() => new URLSearchParams(location.search).get('template') || '')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(null)
   const [revision, reload] = useState(0)
@@ -65,8 +63,18 @@ export default function Admin({ user, refresh }) {
     if (busy) return
     setBusy(true)
     setError('')
+    setNotice('')
     try {
       await send(endpoint + (row.id ? '/' + encodeURIComponent(row.id) : ''), method, body)
+      if (tab === 'templates' && method === 'PATCH') {
+        setNotice(
+          (body.is_active ? 'Đã bật' : 'Đã ẩn') +
+            ' “' +
+            row.title +
+            '”' +
+            (globalVisibility ? ' cho tất cả người dùng.' : ' trên máy này.')
+        )
+      }
       setEditing(null)
       reload((i) => i + 1)
       refresh()
@@ -102,16 +110,12 @@ export default function Admin({ user, refresh }) {
         Về trang chủ
       </a>
       <h1>Quản trị Lovia</h1>
-      {local ? (
-        <p className="manage-scope">
-          <strong>Bản trên máy</strong> · Thay đổi ở đây chỉ áp dụng trên máy này.{' '}
-          <a href={website + '#admin'} target="_blank" rel="noreferrer">
-            Mở quản trị lovia-vn.vercel.app ↗
-          </a>
-        </p>
-      ) : (
-        <p className="manage-scope">
-          Đang quản lý website <strong>{location.hostname}</strong>
+      {tab === 'templates' && (
+        <p className="manage-scope" role="status">
+          {notice ||
+            (globalVisibility
+              ? 'Ẩn hoặc bật mẫu sẽ áp dụng cho tất cả người dùng.'
+              : 'Máy này chưa kết nối đồng bộ mẫu với website.')}
         </p>
       )}
       <div className="manage-tabs">
@@ -125,6 +129,7 @@ export default function Admin({ user, refresh }) {
               setFilter('')
               setTab(k)
               setError('')
+              setNotice('')
             }}
           >
             <Icon size={18} />
@@ -183,26 +188,22 @@ export default function Admin({ user, refresh }) {
                   <a href={t.capcut_url || t.tiktok_url} target="_blank" rel="noreferrer">
                     Mở
                   </a>
-                  <button
-                    onClick={() => {
-                      setEditing({ ...t, url: t.capcut_url || t.tiktok_url })
-                      setError('')
-                    }}
-                  >
-                    Sửa
-                  </button>
-                  <button disabled={busy} onClick={() => change(t, 'PATCH', { is_active: !t.is_active })}>
-                    {t.is_active ? 'Ẩn mẫu' : 'Bật mẫu'}
-                    {local && ' trên máy'}
-                  </button>
-                  {local && (
-                    <a
-                      href={website + '?template=' + encodeURIComponent(t.id) + '#admin'}
-                      target="_blank"
-                      rel="noreferrer"
+                  {!t.onlineOnly && (
+                    <button
+                      onClick={() => {
+                        setEditing({ ...t, url: t.capcut_url || t.tiktok_url })
+                        setError('')
+                      }}
                     >
-                      Quản lý trên web ↗
-                    </a>
+                      Sửa
+                    </button>
+                  )}
+                  {t.localOnly ? (
+                    <small>Chưa có trên website</small>
+                  ) : (
+                    <button disabled={busy} onClick={() => change(t, 'PATCH', { is_active: !t.is_active })}>
+                      {t.is_active ? 'Ẩn mẫu' : 'Bật mẫu'}
+                    </button>
                   )}
                 </>
               ) : tab === 'places' ? (

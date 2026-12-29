@@ -174,7 +174,10 @@ function Discover({ categories, cardProps, weekly, showMusic, track, clearMusic,
   const [order, setOrder] = useState('top')
   const anchor = useRef()
   const picks = filterWeek(weekly.items, category, order)
-  const { clips, loading, error, retry } = useTikTokClips(term ? null : categories[category] || '')
+  const { clips, loading, error, retry } = useTikTokClips(
+    term ? null : categories[category] || '',
+    weekly.revision
+  )
   const filters = Object.fromEntries(
     Object.entries(categories).filter(([key]) => weekly.items.some((t) => t.topics.includes(key)))
   )
@@ -453,6 +456,24 @@ function App() {
     }
   }
   const loaded = !!catalog
+  const revision = catalog?.revision
+  useEffect(() => {
+    if (!revision || !['home', 'library'].includes(page)) return
+    const controller = new AbortController()
+    const timer = setInterval(async () => {
+      if (document.hidden) return
+      try {
+        const current = await api('/templates/revision', { signal: controller.signal, cache: 'no-store' })
+        if (!controller.signal.aborted && current.revision !== revision) refreshCatalog()
+      } catch {
+        // A temporarily offline tab retries on the next tick.
+      }
+    }, 30000)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+    }
+  }, [revision, page])
   useEffect(() => {
     if (!loaded) return
     const onFocus = () => {
@@ -571,6 +592,7 @@ function App() {
           (me.user?.role === 'admin' ? (
             <Admin
               user={me.user}
+              globalVisibility={me.globalVisibility}
               refresh={() => {
                 channel.current?.postMessage('refresh')
                 refreshCatalog()

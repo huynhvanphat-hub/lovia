@@ -1,4 +1,5 @@
 import { legacyMix } from '../preview-sound.js'
+import { randomUUID } from 'node:crypto'
 import { normalize } from '../../shared/search.js'
 import { HttpError, input } from '../places.js'
 import { parseShare } from '../template-links.js'
@@ -48,8 +49,15 @@ function template(data) {
   ]
   return { id: templateId(link), values }
 }
-export function adminRoutes(api, store, json) {
+export function adminRoutes(api, store, json, sync) {
   const router = '/admin'
+  // Serialize local refreshes with toggles so an earlier snapshot cannot undo a click.
+  let pending = Promise.resolve()
+  function ordered(task) {
+    const result = pending.then(task)
+    pending = result.catch(() => {})
+    return result
+  }
   api.use(router, loggedIn, admin, json)
   api.get('/admin/:type', async (req, res) => {
     const query = {
@@ -61,6 +69,31 @@ export function adminRoutes(api, store, json) {
         "SELECT id,title,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,is_active,kind FROM video_templates ORDER BY kind='admin' DESC,created_at DESC,sort_order",
     }
     if (!Object.hasOwn(query, req.params.type)) throw new HttpError(404, 'Danh sách không hợp lệ.')
+    if (sync && req.params.type === 'templates') {
+      const list = await ordered(async () => {
+        const { items } = await sync()
+        const online = new Map(items.map((t) => [t.id, t]))
+        const local = await rows(store.pool, query.templates)
+        let changed = false
+        await transaction(store.pool, async (c) => {
+          for (const row of local) {
+            const match = online.get(row.id)
+            if (!match) {
+              row.localOnly = true
+              continue
+            }
+            online.delete(row.id)
+            if (Boolean(row.is_active) === Boolean(match.is_active)) continue
+            row.is_active = match.is_active
+            changed = true
+            await rows(c, 'UPDATE video_templates SET is_active=? WHERE id=?', [row.is_active, row.id])
+          }
+        })
+        if (changed) store.templateRevision = randomUUID()
+        return [...local, ...Array.from(online.values(), (t) => ({ ...t, onlineOnly: true }))]
+      })
+      return res.json(list)
+    }
     res.json(await rows(store.pool, query[req.params.type]))
   })
   api.patch('/admin/users/:id', async (req, res) => {
@@ -98,6 +131,7 @@ export function adminRoutes(api, store, json) {
       if (e.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'Link này đã có. Hãy sửa mẫu hiện tại.')
       throw e
     }
+    store.templateRevision = randomUUID()
     res.status(201).json({ id })
   })
   api.put('/admin/templates/:id', async (req, res) => {
@@ -115,15 +149,19 @@ export function adminRoutes(api, store, json) {
       `UPDATE video_templates SET title=?,title_no_accent=?,tags=?,capcut_url=?,tiktok_url=?,preview_url=?,duration=?,photo_count=?,music_name=?,badge=?,edited=1,kind='admin' WHERE id=?`,
       [...values, id]
     )
+    store.templateRevision = randomUUID()
     res.sendStatus(204)
   })
   api.patch('/admin/templates/:id', async (req, res) => {
     if (typeof req.body?.is_active !== 'boolean') throw new HttpError(400, 'Trạng thái không hợp lệ.')
-    await requireRow(store.pool, 'SELECT id FROM video_templates WHERE id=?', req.params.id)
-    await rows(store.pool, 'UPDATE video_templates SET is_active=? WHERE id=?', [
-      req.body.is_active,
-      req.params.id,
-    ])
+    const { id } = req.params
+    const active = req.body.is_active
+    await ordered(async () => {
+      if (sync) await sync(id, active)
+      else await requireRow(store.pool, 'SELECT id FROM video_templates WHERE id=?', id)
+      await rows(store.pool, 'UPDATE video_templates SET is_active=? WHERE id=?', [active, id])
+      store.templateRevision = randomUUID()
+    })
     res.sendStatus(204)
   })
   api.post('/admin/places', async (req, res) => {

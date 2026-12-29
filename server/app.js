@@ -1,8 +1,10 @@
 import { apiAccess } from './origins.js'
+import { randomUUID } from 'node:crypto'
 import { ensureDatabase } from './mysql/connect.js'
 import { initialize } from './mysql/store.js'
 import { authRoutes, profile } from './mysql/auth.js'
 import { adminRoutes } from './mysql/admin.js'
+import { visibilitySync } from './mysql/visibility.js'
 import { fileURLToPath } from 'node:url'
 import { keyword, capcutDestination } from './template-links.js'
 import { assets } from './capcut.js'
@@ -96,17 +98,20 @@ export function createApp({
       next()
     })
     authRoutes(api, data, smallJson, limit, env, sendOtp, verifyGoogle)
-    adminRoutes(api, data, smallJson)
+    data.templateRevision = randomUUID()
+    adminRoutes(api, data, smallJson, visibilitySync(api, data, env, root, smallJson, limit))
   }
   api.get('/health', (req, res) => res.json({ ok: true }))
+  api.get('/templates/revision', (req, res) => res.json({ revision: data.templateRevision }))
   api.get('/templates', async (req, res) => {
     const q = req.query.q ? input(req.query.q) : ''
     const category = req.query.category || ''
     if (category && category !== 'fresh' && !Object.hasOwn(categories, category))
       throw new HttpError(400, 'Chủ đề không hợp lệ.')
+    const revision = data.templateRevision
     const weekly = await data.capcut.current()
     weekly.items = playback.describe(weekly.items)
-    if (!q && !category) return res.json({ categories, weekly })
+    if (!q && !category) return res.json({ categories, weekly, revision })
     const items = q ? playback.describe((await data.templateLinks.search(q)).capcut) : weekly.items
     const templates = items.filter((t) => !category || category === 'fresh' || t.topics.includes(category))
     res.json({ categories, templates })
@@ -167,7 +172,9 @@ export function createApp({
   })
   api.get('/tiktok', limit(30), async (req, res) => {
     const home = req.query.q === undefined
-    res.json(await clips(home ? 'mẫu capcut cặp đôi 2 ảnh' : req.query.q, home))
+    const result = await clips(home ? 'mẫu capcut cặp đôi 2 ảnh' : req.query.q, home)
+    if (enabled) result.clips = await data.visibleClips(result.clips)
+    res.json(result)
   })
   api.get('/music', limit(60), async (req, res) => res.json(await music.list()))
   // Mobile players may probe a clip with several ranges before downloading it.
@@ -211,7 +218,11 @@ export function createApp({
     const q = keyword(req.query.q)
     const { capcut, shared } = await data.templateLinks.search(q)
     const { clips } = await curatedClips(q)
-    res.json({ capcut: playback.describe(capcut), clips, shared })
+    res.json({
+      capcut: playback.describe(capcut),
+      clips: enabled ? await data.visibleClips(clips) : clips,
+      shared,
+    })
   })
   api.post('/template-links', limit(12), smallJson, async (req, res) => {
     const created = await data.templateLinks.save(keyword(req.body?.query), req.body?.url)
@@ -326,6 +337,7 @@ export function createApp({
   api.get('/me', async (req, res) =>
     res.json({
       accountsEnabled: enabled,
+      globalVisibility: env.API_ONLY === 'true' || env.LOVIA_SYNC_VISIBILITY === 'true',
       emailSignupEnabled:
         env.API_ONLY !== 'true' ||
         Boolean(sendOtp || (env.BREVO_API_KEY && env.OTP_FROM && env.OTP_SECRET?.length >= 32)),

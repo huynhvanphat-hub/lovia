@@ -48,6 +48,14 @@ UPDATE lovia.users SET role = 'admin'
 WHERE id = 123 AND email = 'ban@example.com' AND is_verified = 1 AND is_active = 1;
 ```
 
+### Đồng bộ nút Ẩn mẫu và Bật mẫu
+
+Tại máy quản trị đã ghép với Lovia, đặt `LOVIA_SYNC_VISIBILITY=true` trong `.env`. Máy phải có khóa Ed25519 riêng tại `.data/visibility-owner/device.pem`. Giữ khóa này ở máy quản trị và loại khỏi các gói triển khai. Chỉ đưa khóa công khai tương ứng `server/mysql/visibility-device.pub` lên GitHub.
+
+Sau khi kiểm tra phiên admin, máy gửi lệnh có chữ ký đến dịch vụ Render của Lovia. Dịch vụ chỉ cho phép đọc danh sách mẫu và cập nhật `is_active` theo ID. Mỗi lệnh có hiệu lực 90 giây và chỉ được xử lý một lần. Khi mở danh sách quản trị, máy đối chiếu trạng thái với website. Thêm và sửa nội dung mẫu, tài khoản và địa điểm vẫn dùng cơ sở dữ liệu của từng môi trường.
+
+Để ngắt quyền máy đã ghép, đặt `LOVIA_DISABLE_VISIBILITY_SYNC=true` trên Render và triển khai lại. Nếu thay máy hoặc mất khóa, thay khóa công khai trong kho bằng khóa của máy mới trước khi bật lại đồng bộ.
+
 ## 4. Xuất bản React
 
 Tại [Vercel](https://vercel.com/dashboard), mở dự án đã kết nối với kho GitHub, giữ thư mục gốc, chọn Vite, Node 24 và gói Hobby cho dự án cá nhân. [Cấu hình chuyển tiếp](https://vercel.com/docs/rewrites) trong `vercel.json` dùng `https://lovia-api-j7fq.onrender.com`. Để đổi máy chủ, đổi tên miền trong `rewrites[0].destination`, giữ nguyên `/api/:path*` và triển khai lại Vercel. Biến LOVIA_API_ORIGIN chỉ dùng cho lệnh thiết lập lịch kiểm tra.

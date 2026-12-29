@@ -134,6 +134,15 @@ export async function saveLink(c, label, value) {
 export function catalog(pool) {
   const publicItems = "is_active=1 AND kind<>'shared'"
   return {
+    async visibleClips(clips) {
+      if (!clips.length) return clips
+      const hidden = await rows(
+        pool,
+        'SELECT tiktok_url FROM video_templates WHERE is_active=0 AND tiktok_url IS NOT NULL'
+      )
+      const ids = new Set(hidden.map((row) => row.tiktok_url.match(/\/video\/(\d+)/)?.[1]))
+      return clips.filter((clip) => !ids.has(clip.id))
+    },
     capcut: {
       async current() {
         const list = await rows(

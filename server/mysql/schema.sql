@@ -109,3 +109,9 @@ CREATE TABLE IF NOT EXISTS migrations (
  name VARCHAR(100) PRIMARY KEY,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS visibility_requests (
+ nonce CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ expires_at BIGINT NOT NULL,
+ INDEX visibility_expiry(expires_at)
+) ENGINE=InnoDB;
