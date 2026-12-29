@@ -26,6 +26,7 @@ export function musicLibrary(dir = path.resolve('music')) {
         file.isFile() &&
         /^\d\d\.mp3$/.test(file.name) &&
         index[id]?.verified &&
+        (!index[id].title || index[id].title === songs.find((s) => s.id === id)?.title) &&
         index[id].length > 0 &&
         index[id].length <= maxMusicSeconds
       ) {
@@ -47,6 +48,11 @@ export function musicLibrary(dir = path.resolve('music')) {
         seconds: files.get(s.id)?.seconds,
         start: files.get(s.id)?.start,
       }))
+    },
+    // Only pre-cut highlights can be streamed directly. Never serve a source recording.
+    async highlightPath(id) {
+      const entry = (await available()).get(id)
+      return entry?.seconds ? path.resolve(dir, entry.name) : null
     },
     async clip(id) {
       const entry = (await available()).get(id)

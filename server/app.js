@@ -26,6 +26,7 @@ import { maxPhotos, maxBytes } from '../shared/options.js'
 import { placeVideoSearch, tiktokSearch } from './tiktok.js'
 import { previewSound } from './preview-sound.js'
 import { musicLibrary } from './songs.js'
+import { songs, clipName } from '../shared/music.js'
 import { settings } from './render.js'
 
 const limit = (max) =>
@@ -69,7 +70,10 @@ export function createApp({
       if (statSync(file, { throwIfNoEntry: false })?.isFile()) references.set(id, file)
     }
   }
-  const music = musicLibrary(env.MUSIC_DIR)
+  const music = musicLibrary(
+    env.MUSIC_DIR ||
+      (env.API_ONLY === 'true' ? fileURLToPath(new URL('./music-previews/', import.meta.url)) : undefined)
+  )
   const playback = previewSound(env.MUSIC_DIR)
   app.disable('x-powered-by')
   app.use((req, res, next) => {
@@ -166,9 +170,29 @@ export function createApp({
     res.json(await clips(home ? 'mẫu capcut cặp đôi 2 ảnh' : req.query.q, home))
   })
   api.get('/music', limit(60), async (req, res) => res.json(await music.list()))
-  api.get('/music/:id', limit(90), async (req, res) => {
-    const bytes = await music.clip(req.params.id)
-    res.type('audio/mpeg').send(bytes)
+  // Mobile players may probe a clip with several ranges before downloading it.
+  api.get('/music/:id', limit(180), async (req, res) => {
+    const song = songs.find((s) => s.id === req.params.id)
+    if (!song) throw new HttpError(404, 'Không tìm thấy bài hát.')
+    const file = await music.highlightPath(song.id)
+    const bytes = file ? null : await music.clip(song.id)
+    if (req.query.download === '1') res.attachment(clipName(song))
+    res.type('audio/mpeg')
+    if (file) return res.sendFile(file, { cacheControl: false })
+    // A freshly clipped recording is in memory. Support the same byte-range probes as sendFile.
+    res.set('Accept-Ranges', 'bytes')
+    const ranges = req.range(bytes.length, { combine: true })
+    if (ranges === -1)
+      return res
+        .status(416)
+        .set('Content-Range', 'bytes */' + bytes.length)
+        .end()
+    if (ranges?.type === 'bytes' && ranges.length === 1) {
+      const { start, end } = ranges[0]
+      res.status(206).set('Content-Range', `bytes ${start}-${end}/${bytes.length}`)
+      return res.send(bytes.subarray(start, end + 1))
+    }
+    res.send(bytes)
   })
   function mapsHandler(handle) {
     return async (req, res) => {

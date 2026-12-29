@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { edition } from '../server/capcut.js'
-import { mkdtempSync, mkdirSync, copyFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import express from 'express'
@@ -35,6 +35,47 @@ execFileSync(
 const soundDir = join(root, 'empty', 'capcut')
 mkdirSync(soundDir, { recursive: true })
 copyFileSync(join(root, 'Mau 3.mp4'), join(soundDir, edition().items[0].id.slice(3) + '-01.mp4'))
+const highlights = join(root, 'empty', 'highlights')
+mkdirSync(highlights)
+const testTracks = {}
+for (const id of ['01', '02']) {
+  copyFileSync('public/piano.mp3', join(highlights, id + '.mp3'))
+  testTracks[id] = { verified: true, length: 30 }
+}
+writeFileSync(join(highlights, 'index.json'), JSON.stringify(testTracks))
+
+async function checkMusic(page, touch = false) {
+  const press = (el) => (touch ? el.tap() : el.click())
+  await press(page.locator('.cc-music'))
+  const dialog = page.getByRole('dialog')
+  const first = dialog.locator('.song-row').first()
+  const player = await dialog.locator('audio').elementHandle()
+  const waitPlaying = (id) =>
+    page.waitForFunction((id) => {
+      const a = document.querySelector('dialog audio')
+      return !a.paused && a.currentTime > 0 && a.src.endsWith('/music/' + id)
+    }, id)
+  await press(first.getByLabel('Phát Thành Đô'))
+  await waitPlaying('01')
+  await press(first.getByLabel('Tạm dừng Thành Đô'))
+  assert.ok(await player.evaluate((a) => a.paused))
+  await press(first.getByLabel('Phát Thành Đô'))
+  await waitPlaying('01')
+  await press(dialog.locator('.song-row').nth(1).locator('.audition-btn'))
+  await waitPlaying('02')
+  assert.equal(await dialog.locator('.song-row.playing').count(), 1)
+  assert.equal(await dialog.locator('.song-row').nth(2).locator('.song-actions :disabled').count(), 2)
+  const pending = page.waitForEvent('download')
+  await press(first.getByLabel('Tải về Thành Đô'))
+  const download = await pending
+  assert.equal(download.suggestedFilename(), '01 - Thành Đô.mp3')
+  assert.deepEqual(readFileSync(await download.path()), readFileSync('public/piano.mp3'))
+  if (touch) await page.screenshot({ path: '.tmp/song-mobile.jpg' })
+  await press(dialog.getByLabel('Đóng'))
+  await dialog.waitFor({ state: 'detached' })
+  assert.ok(await player.evaluate((a) => a.paused && !a.hasAttribute('src')))
+}
+
 const { app, close } = createApp({ root, env: { MUSIC_DIR: join(root, 'empty'), CAPCUT_DIR: root } })
 app.use(express.static('dist'))
 const server = app.listen(0, '127.0.0.1')
@@ -82,6 +123,7 @@ try {
     assert.equal(await page.locator('.cc-open').count(), christmas.length)
     await click('Xu hướng')
   }
+  await checkMusic(page)
   const first = page.locator('.cc-grid article').first()
   const title = await first.locator('h3').innerText()
   const song = await first.locator('.cc-song').innerText()
@@ -130,6 +172,7 @@ try {
     route.fulfill({ body: 'CapCut fallback', contentType: 'text/html' })
   )
   await phone.goto(url)
+  await checkMusic(phone, true)
   await phone.locator('.cc-grid article').first().scrollIntoViewIfNeeded()
   await phone.locator('.cc-preview video').first().waitFor()
   assert.ok(
@@ -266,9 +309,7 @@ try {
   await page.getByLabel('Tìm bài hát').fill('thanh do')
   assert.equal(await page.locator('.song-row').count(), 1)
   await snap('songs')
-  const chooseAudio = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: 'Thêm bản thu Thành Đô' }).click()
-  await (await chooseAudio).setFiles('public/piano.mp3')
+  await page.getByRole('button', { name: 'Dùng bài Thành Đô', exact: true }).click()
   await page.getByText('Đoạn gợi ý', { exact: false }).waitFor()
   await page.getByLabel('Điểm bắt đầu nhạc').press('Home')
   await click('Phát thử')

@@ -154,6 +154,41 @@ test('Gợi ý đoạn mạnh, chỉ trích tối đa 50 giây và không vượ
   assert.equal(extract(recording, { start: 79, length: 5 }).size, 44100 * 2 + 44)
 })
 
+test('Từng đoạn MP3 có cùng nội dung khi nghe và tải, hỗ trợ Range trên điện thoại', async (t) => {
+  const dir = join(process.cwd(), 'server', 'music-previews')
+  const { request } = await setup(t, { env: { MUSIC_DIR: dir } })
+  const library = await (await request('/music')).json()
+  assert.equal(library.length, songs.length)
+  const index = JSON.parse(readFileSync(join(dir, 'highlights', 'index.json')))
+  assert.ok(Object.keys(index).length)
+  for (const song of library) {
+    const url = '/music/' + song.id
+    if (!index[song.id]) {
+      assert.equal(song.ready, false)
+      assert.equal((await request(url + '?download=1')).status, 404)
+      continue
+    }
+    assert.equal(index[song.id].title, song.title)
+    assert.ok(song.ready && song.seconds > 0 && song.seconds <= 50)
+    const file = readFileSync(join(dir, 'highlights', song.id + '.mp3'))
+    const range = await request(url, { headers: { Range: 'bytes=0-1' } })
+    assert.equal(range.status, 206)
+    assert.equal(range.headers.get('content-range'), 'bytes 0-1/' + file.length)
+    assert.deepEqual(Buffer.from(await range.arrayBuffer()), file.subarray(0, 2))
+    for (const download of [false, true]) {
+      const response = await request(url + (download ? '?download=1' : ''))
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('content-type'), 'audio/mpeg')
+      const disposition = response.headers.get('content-disposition')
+      if (download) {
+        assert.match(disposition, /^attachment;/)
+        assert.ok(decodeURIComponent(disposition).includes(song.id + ' - ' + song.title + '.mp3'))
+      } else assert.equal(disposition, null)
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), file)
+    }
+  }
+})
+
 test('Kho 28 bài chỉ công bố tệp có sẵn, gửi đoạn MP3 tối đa 50 giây', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'lovia-music-'))
   const generated = spawnSync(

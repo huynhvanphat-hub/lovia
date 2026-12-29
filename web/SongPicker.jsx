@@ -1,37 +1,71 @@
-import React, { useEffect, useState, useRef } from 'react'
-import { ArrowUpRight, FileMusic, Search, Music2, Play, X } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Download, Pause, Play, Search } from 'lucide-react'
 import { normalize } from '../shared/search'
 import { api, Modal } from './ui'
-import { songs } from '../shared/music'
-import { tiktokUrl } from './TikTok'
+import { songs, clipUrl, clipName } from '../shared/music'
+
+const searchText = (song) => normalize([song.id, song.title, song.artist].join(' '))
+
+function clipStatus(song, library, busy, error) {
+  if (!library) return error ? 'Chưa có dữ liệu' : 'Đang tải…'
+  if (!song.ready) return 'Chưa có bản thu'
+  if (busy === song.id) return 'Đang đọc…'
+  return song.seconds ? Math.round(song.seconds) + ' giây' : 'Đoạn nổi bật'
+}
 
 export default function SongPicker({ close, choose, initial }) {
-  const [library, setLibrary] = useState(songs)
-  const [listening, listen] = useState(null)
+  const [library, setLibrary] = useState(null)
+  const [playing, setPlaying] = useState(null)
   const [query, setQuery] = useState(initial?.title || '')
-  const input = useRef()
-  const choice = useRef()
+  const player = useRef(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   useEffect(() => {
-    api('/music')
+    const controller = new AbortController()
+    const audio = player.current
+    api('/music', { signal: controller.signal })
       .then(setLibrary)
-      .catch(() => setError('Chưa tải được kho nhạc. Bạn vẫn có thể chọn bản thu trên máy.'))
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Chưa tải được kho nhạc. Hãy mở lại sau.')
+      })
+    return () => {
+      controller.abort()
+      audio.pause()
+      audio.removeAttribute('src')
+      audio.load()
+    }
   }, [])
-  const filtered = library.filter((s) =>
-    normalize(s.id + ' ' + s.title + ' ' + s.artist).includes(normalize(query))
-  )
-  async function useTrack(song, file) {
-    listen(null)
+  const term = normalize(query)
+  const filtered = (library || songs).filter((s) => searchText(s).includes(term))
+
+  function toggle(song) {
+    const audio = player.current
+    const url = clipUrl(song.id)
+    setError('')
+    if (audio.getAttribute('src') !== url) {
+      audio.pause()
+      audio.src = url
+    } else if (!audio.paused) {
+      audio.pause()
+      return
+    } else if (audio.ended) audio.currentTime = 0
+    // Keep play() in the tap handler so mobile browsers recognize the gesture.
+    audio.play().catch((err) => {
+      if (err.name === 'AbortError' || audio.getAttribute('src') !== url) return
+      setPlaying(null)
+      setError('Chưa phát được bài này. Vui lòng thử lại.')
+    })
+    setPlaying(song.id)
+  }
+
+  async function useTrack(song) {
+    player.current.pause()
     setError('')
     setBusy(song.id)
     try {
-      if (!file) {
-        const response = await fetch('/api/music/' + song.id)
-        if (!response.ok) throw new Error('Chưa tải được đoạn nhạc. Thử lại sau.')
-        file = await response.blob()
-      }
-      await choose(file, song)
+      const response = await fetch(clipUrl(song.id))
+      if (!response.ok) throw new Error('Chưa tải được đoạn nhạc. Thử lại sau.')
+      await choose(await response.blob(), song)
       close()
     } catch (e) {
       setError(e.message)
@@ -39,6 +73,7 @@ export default function SongPicker({ close, choose, initial }) {
       setBusy('')
     }
   }
+
   return (
     <Modal
       title="Bài hát thịnh hành"
@@ -47,25 +82,21 @@ export default function SongPicker({ close, choose, initial }) {
       }}
     >
       <p className="song-notice">
-        Nghe thử đoạn nổi bật rồi chọn nhạc cho video. Mỗi đoạn dài tối đa 50 giây.
+        Nghe thử hoặc tải đoạn MP3 dài tối đa 50 giây. Chạm tên bài để dùng cho video.
       </p>
-      {listening && (
-        <div className="audition">
-          <div className="line">
-            <strong>{listening.title}</strong>
-            <button aria-label="Dừng nghe" onClick={() => listen(null)}>
-              <X size={16} />
-            </button>
-          </div>
-          <audio
-            autoPlay
-            controls
-            src={'/api/music/' + listening.id}
-            controlsList="nodownload"
-            onError={() => setError('Chưa phát được đoạn nhạc. Vui lòng thử lại sau.')}
-          />
-        </div>
-      )}
+      <audio
+        ref={player}
+        preload="none"
+        onPause={(e) => {
+          if (e.currentTarget.paused) setPlaying(null)
+        }}
+        onEnded={() => setPlaying(null)}
+        onError={(e) => {
+          if (!e.currentTarget.hasAttribute('src')) return
+          setPlaying(null)
+          setError('Chưa phát được bài này. Vui lòng thử lại.')
+        }}
+      />
       <label className="song-query">
         <Search size={17} />
         <input
@@ -73,81 +104,67 @@ export default function SongPicker({ close, choose, initial }) {
           aria-label="Tìm bài hát"
           value={query}
           placeholder="Tên bài hát hoặc nghệ sĩ..."
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const value = e.target.value
+            const current = library?.find((s) => s.id === playing)
+            if (current && !searchText(current).includes(normalize(value))) player.current.pause()
+            setQuery(value)
+          }}
         />
       </label>
-      <input
-        ref={input}
-        hidden
-        type="file"
-        accept=".mp3,.wav"
-        aria-label="Bản thu cho bài hát"
-        onChange={(e) => {
-          const file = e.target.files[0]
-          if (file) void useTrack(choice.current, file)
-          e.target.value = ''
-        }}
-      />
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <div className="song-list">
-        {filtered.map((s) => (
-          <div className="song-row" key={s.id}>
-            {s.ready ? (
-              <button
-                className={'audition-btn ' + (listening === s ? 'on' : '')}
-                aria-label={'Nghe ' + s.title}
-                onClick={() => {
-                  listen(listening === s ? null : s)
-                  setError('')
-                }}
-              >
-                <Play size={15} fill="currentColor" />
-              </button>
-            ) : (
+      <div className="song-list" aria-busy={!library && !error}>
+        {filtered.map((s) => {
+          const active = playing === s.id
+          const action = active ? 'Tạm dừng ' : 'Phát '
+          const Icon = active ? Pause : Play
+          return (
+            <div className={'song-row' + (active ? ' playing' : '')} key={s.id}>
               <span>{s.id}</span>
-            )}
-            <div>
-              <strong>{s.title}</strong>
-              {s.artist && <small>{s.artist}</small>}
-              {s.seconds && <small>{s.seconds.toFixed(1)} giây</small>}
-              {!s.ready && (
-                <a target="_blank" rel="noreferrer" href={tiktokUrl([s.title, s.artist].join(' ').trim())}>
-                  Tìm trên TikTok <ArrowUpRight size={12} />
-                </a>
-              )}
+              <button
+                type="button"
+                className="song-title"
+                disabled={!s.ready || !!busy}
+                aria-label={'Dùng bài ' + s.title}
+                onClick={() => useTrack(s)}
+              >
+                <strong>{s.title}</strong>
+                {s.artist && <small>{s.artist}</small>}
+                <small>{clipStatus(s, library, busy, error)}</small>
+              </button>
+              <div className="song-actions">
+                <button
+                  type="button"
+                  className="audition-btn"
+                  aria-label={action + s.title}
+                  title={active ? 'Tạm dừng' : 'Phát'}
+                  disabled={!s.ready || !!busy}
+                  onClick={() => toggle(s)}
+                >
+                  <Icon size={17} fill="currentColor" />
+                </button>
+                {s.ready ? (
+                  <a
+                    href={clipUrl(s.id, true)}
+                    download={clipName(s)}
+                    aria-label={'Tải về ' + s.title}
+                    title="Tải MP3"
+                  >
+                    <Download size={18} />
+                  </a>
+                ) : (
+                  <button type="button" disabled aria-label={'Tải về ' + s.title}>
+                    <Download size={18} />
+                  </button>
+                )}
+              </div>
             </div>
-            <button
-              className="soft"
-              disabled={!!busy}
-              aria-label={(s.ready ? 'Dùng bài ' : 'Thêm bản thu ') + s.title}
-              onClick={() => {
-                if (s.ready) void useTrack(s)
-                else {
-                  choice.current = s
-                  input.current.click()
-                }
-              }}
-            >
-              {busy === s.id ? (
-                'Đang đọc…'
-              ) : s.ready ? (
-                <>
-                  <Music2 size={14} />
-                  Dùng bài
-                </>
-              ) : (
-                <>
-                  <FileMusic size={14} />
-                  Thêm tệp
-                </>
-              )}
-            </button>
-          </div>
-        ))}
+          )
+        })}
         {!filtered.length && <p>Chưa tìm thấy bài phù hợp.</p>}
       </div>
     </Modal>

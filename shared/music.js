@@ -36,6 +36,11 @@ export const songs = [
   ['Số 1 Thế Giới', 'Phát Huy T4'],
 ].map(([title, artist = ''], i) => ({ id: String(i + 1).padStart(2, '0'), title, artist }))
 
+export const clipUrl = (id, download = false) =>
+  '/api/music/' + encodeURIComponent(id) + (download ? '?download=1' : '')
+
+export const clipName = (song) => song.id + ' - ' + song.title + '.mp3'
+
 // Score overlapping windows on short-term loudness and rhythmic accents.
 // A log scale and the silence penalty favor a sustained chorus over a single loud transient.
 export function highlight(samples, rate, seconds) {

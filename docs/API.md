@@ -40,7 +40,8 @@ Các đường dẫn dưới đây có tiền tố `/api`. Xem [MySQL](MYSQL.md)
 | GET | `/references/rush` | Phát MP4 mẫu 3, hỗ trợ Range. Thêm `/poster` để tải ảnh bìa JPEG. Chỉ cho phép bảy mã mẫu khi có tệp tương ứng trong CAPCUT_DIR. |
 | GET | `/templates/rush/download` | Tải tệp .lovia JSON phiên bản 1 sau khi xác nhận. Trình chỉnh sửa kiểm tra mã mẫu và phiên bản với danh mục nội bộ. |
 | GET | `/music` | 28 bài, gồm ID hai chữ số, tiêu đề, nghệ sĩ và trạng thái `ready`. Khi đã nhập bằng script còn có `start`, `seconds`. |
-| GET | `/music/01` | Đoạn MP3 của bài 01. Trả 404 nếu chưa có bản thu. |
+| GET | `/music/01` | Nghe đoạn MP3 tối đa 50 giây. Hỗ trợ `Range: bytes=0-1` (206), trả 404 nếu chưa có bản thu. |
+| GET | `/music/01?download=1` | Tải cùng đoạn MP3 với tên `01 - Thành Đô.mp3` qua `Content-Disposition: attachment`. Chỉ bật hai nút nếu `ready=true`. |
 | GET | `/me` | Mảng ID yêu thích, `archived` chứa mẫu CapCut đã lưu từ tuần trước không còn trong danh sách hiện tại, video của phiên và cấu hình bản đồ phía trình duyệt |
 | PUT | `/favorites/sunset` | Lưu mẫu. Với CapCut dùng mã chuỗi `cc_<id>` trong weekly.items. Gửi lặp vẫn chỉ có một bản ghi. Trả 204. |
 | DELETE | `/favorites/sunset` | Bỏ lưu, trả 204 |
