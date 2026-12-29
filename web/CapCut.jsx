@@ -49,21 +49,28 @@ function stayOnCard(e) {
   e.stopPropagation()
 }
 
+const missingSound = 'Mẫu này chưa có âm thanh gốc.'
+function hasOriginal(t) {
+  return (
+    !!t.preview &&
+    t.playback?.url === t.preview &&
+    !t.playback.track &&
+    /^\/previews\/(cc|tt|short)_[\da-f]+-[\da-f]{16}\.mp4$/.test(t.preview)
+  )
+}
+
 function Preview({ t, open, suspended, audible, setAudible }) {
   const box = useRef(null)
   const [visible, setVisible] = useState(false)
   const [failed, setFailed] = useState(false)
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const video = useRef(null)
-  const [full, setFull] = useState(false)
   const [notice, setNotice] = useState('')
-  const src = full ? t.playback.url : t.preview
-  // Weekly clips are silent. Admin-supplied MP4s can include their own audio.
-  const silent = !t.playback && (!src || src.startsWith('/capcut/'))
+  const src = t.preview
+  const silent = !hasOriginal(t)
   useEffect(() => {
     const io = new IntersectionObserver(([entry]) => {
       setVisible(entry.isIntersecting)
-      if (!entry.isIntersecting) setFull(false)
     })
     io.observe(box.current)
     return () => io.disconnect()
@@ -101,18 +108,17 @@ function Preview({ t, open, suspended, audible, setAudible }) {
       setAudible(null)
       return
     }
-    if (silent || (failed && !t.playback)) {
-      setNotice('Mẫu này chưa có âm thanh trên Lovia.')
+    if (silent || failed || !video.current) {
+      setAudible(null)
+      setNotice(missingSound)
       return
     }
-    // Commit the source change before play() while the tap is still a user gesture.
     flushSync(() => {
       setNotice('')
-      setFailed(false)
-      setFull(Boolean(t.playback))
       setAudible(t.id)
     })
     const el = video.current
+    if (el) el.currentTime = 0
     el?.play().catch((error) => {
       if (video.current !== el || el.muted || error.name === 'AbortError') return
       setAudible(null)
@@ -127,7 +133,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
   const christmas = t.topics.includes('christmas')
   return (
     <div className="cc-preview" ref={box}>
-      <img src={t.cover} loading="lazy" alt="" />
+      {t.cover && <img src={t.cover} loading="lazy" alt="" />}
       {visible && src && !suspended && !failed && (
         <video
           key={src}
@@ -141,10 +147,8 @@ function Preview({ t, open, suspended, audible, setAudible }) {
           preload={paused ? 'none' : 'auto'}
           onError={() => {
             setAudible((id) => (id === t.id ? null : id))
-            if (full) {
-              setFull(false)
-              setNotice('Chưa tải được bản có tiếng.')
-            } else setFailed(true)
+            setFailed(true)
+            setNotice(missingSound)
           }}
           onPlaying={() => setPaused(false)}
         />
@@ -155,7 +159,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
         onClick={toggleSound}
         aria-label={soundLabel + ' · ' + t.name}
         aria-pressed={audible}
-        title={silent ? 'Bản xem trước không tiếng' : soundLabel}
+        title={silent ? missingSound : soundLabel}
       >
         <span>
           <Sound size={18} />
@@ -166,7 +170,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
           {notice}
         </span>
       )}
-      {t.playback && (
+      {src && !failed && (
         <button
           className="cc-expand"
           type="button"
@@ -187,30 +191,32 @@ function Preview({ t, open, suspended, audible, setAudible }) {
         {christmas ? 'Noel' : t.badge || 'Hot'}
         {!!t.uses && <span>{counts.format(t.uses).replace('.', ',')}</span>}
       </span>
-      <div className="meta">
-        {failed || !src ? (
-          <span>{duration(t.seconds)}</span>
-        ) : (
-          <button
-            type="button"
-            aria-label={(paused ? 'Phát thử ' : 'Tạm dừng ') + t.name}
-            onClick={() => {
-              if (paused) video.current?.play().catch(() => setPaused(true))
-              else {
-                video.current?.pause()
-                setPaused(true)
-              }
-            }}
-          >
-            <Control size={13} fill="currentColor" />
-            {duration(t.seconds)}
-          </button>
-        )}
-        <span>
-          <Icon size={16} />
-          {t.count} {t.unit}
-        </span>
-      </div>
+      {!t.player && (
+        <div className="meta">
+          {failed || !src ? (
+            <span>{duration(t.seconds)}</span>
+          ) : (
+            <button
+              type="button"
+              aria-label={(paused ? 'Phát thử ' : 'Tạm dừng ') + t.name}
+              onClick={() => {
+                if (paused) video.current?.play().catch(() => setPaused(true))
+                else {
+                  video.current?.pause()
+                  setPaused(true)
+                }
+              }}
+            >
+              <Control size={13} fill="currentColor" />
+              {duration(t.seconds)}
+            </button>
+          )}
+          <span>
+            <Icon size={16} />
+            {t.count} {t.unit}
+          </span>
+        </div>
+      )}
     </div>
   )
 }
@@ -233,7 +239,8 @@ function FullPreview({ t, player, close }) {
             playsInline
             ref={player}
             poster={t.cover}
-            src={t.playback.url}
+            src={t.preview}
+            muted={!hasOriginal(t)}
             onError={() => setFailed(true)}
           />
         ) : (
@@ -242,8 +249,8 @@ function FullPreview({ t, player, close }) {
         <div className="cc-now">
           <Music2 size={17} />
           <div>
-            <small>{t.playback.track ? 'Nhạc nghe thử từ thư viện Lovia' : 'Âm thanh của video'}</small>
-            <strong>{t.playback.track || t.song}</strong>
+            <small>{hasOriginal(t) ? 'Âm thanh gốc của video' : missingSound}</small>
+            <strong>{t.name}</strong>
           </div>
         </div>
         <a
@@ -284,9 +291,33 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
     <>
       <div className="grid cc-grid">
         {cards.map((t) => {
-          if (t.player) return <TikTokCard key={t.url} clip={t} suspended={Boolean(selected)} />
+          if (t.player) {
+            const preview = t.preview_url
+            const clip = {
+              ...t,
+              name: '@' + t.author,
+              platform: 'TikTok',
+              topics: [],
+              badge: 'TikTok',
+              preview,
+              playback: preview ? { url: preview } : undefined,
+            }
+            return (
+              <TikTokCard key={t.url} clip={t}>
+                {preview && (
+                  <Preview
+                    t={clip}
+                    open={open}
+                    suspended={Boolean(selected)}
+                    audible={audibleId === t.id}
+                    setAudible={setAudible}
+                  />
+                )}
+              </TikTokCard>
+            )
+          }
           const liked = favorites.includes(t.id)
-          const song = audibleId === t.id && t.playback?.track ? 'Nghe thử · ' + t.playback.track : t.song
+          const song = t.song
           return (
             <article key={t.id}>
               <Preview

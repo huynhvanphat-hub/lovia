@@ -31,25 +31,19 @@ export function useTikTokClips(query) {
   }
 }
 
-export function TikTokCard({ clip, suspended }) {
+export function TikTokCard({ clip, children }) {
   return (
     <article className="tik-card">
-      <div className="cc-preview">
-        {!suspended && (
-          <iframe
-            title={'TikTok @' + clip.author}
-            src={clip.player}
-            allow="fullscreen; encrypted-media; picture-in-picture"
-            loading="lazy"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-        )}
-      </div>
+      {children || (
+        <div className="cc-preview tik-unavailable">
+          <Music2 size={30} />
+          <span>Mẫu này chưa có âm thanh gốc.</span>
+        </div>
+      )}
       <h3 title={'@' + clip.author}>@{clip.author}</h3>
       <p className="cc-song">
         <Music2 size={14} />
-        TikTok
+        {children ? 'Âm thanh gốc' : 'TikTok'}
       </p>
       <a className="cc-open" href={clip.url} target={appTarget} rel="noopener noreferrer">
         Xem trên TikTok <ArrowUpRight size={16} />

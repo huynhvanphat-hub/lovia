@@ -1,4 +1,5 @@
 import { links } from './clip-catalog.js'
+import { publishedPreviews } from './preview-sound.js'
 import { normalize } from '../shared/search.js'
 import { input } from './places.js'
 
@@ -110,12 +111,14 @@ export function tiktokSearch(key, request = fetch) {
       }
     }
     const unique = [...new Map(clips.map((c) => [c.id, c])).values()].slice(0, 10)
+    const previews = publishedPreviews()
     return {
       source,
       clips: unique.map(({ author, id }) => ({
         author,
         id,
         url: videoUrl({ author, id }),
+        preview_url: previews.get(videoUrl({ author, id })),
         player: 'https://www.tiktok.com/player/v1/' + id + '?autoplay=0&description=1&music_info=1&rel=0',
       })),
     }

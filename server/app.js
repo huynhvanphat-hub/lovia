@@ -74,7 +74,7 @@ export function createApp({
     env.MUSIC_DIR ||
       (env.API_ONLY === 'true' ? fileURLToPath(new URL('./music-previews/', import.meta.url)) : undefined)
   )
-  const playback = previewSound(env.MUSIC_DIR)
+  const playback = previewSound()
   app.disable('x-powered-by')
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff')

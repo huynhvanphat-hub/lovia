@@ -1,3 +1,4 @@
+import { legacyMix } from '../preview-sound.js'
 import { normalize } from '../../shared/search.js'
 import { HttpError, input } from '../places.js'
 import { parseShare } from '../template-links.js'
@@ -14,6 +15,7 @@ const requireRow = async (c, sql, id) => {
 }
 function media(value) {
   const path = input(value, 2048)
+  if (legacyMix(path)) throw new HttpError(400, 'Hãy chọn video gốc của mẫu.')
   if (/^\/(?:covers|previews|capcut)\/[\w-]+\.(?:webp|jpg|jpeg|png|mp4)$/i.test(path)) return path
   const url = httpsImage(path)
   if (/\.(mp4|mov|webm)(?:$|[?#])/i.test(url))

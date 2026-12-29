@@ -8,6 +8,8 @@
   },
   "scripts": {
     "preview:sound": "node --env-file-if-exists=.env scripts/preview-sound.js",
+    "previews:sync": "node --env-file-if-exists=.env scripts/sync-previews.js",
+    "previews:fetch": "node --env-file-if-exists=.env scripts/fetch-previews.js && npm run previews:sync",
     "weekly": "node --env-file-if-exists=.env scripts/publish-week.js",
     "admin": "node --env-file-if-exists=.env scripts/create-admin.js",
     "smtp:test": "node --env-file-if-exists=.env scripts/test-smtp.js",

@@ -22,17 +22,8 @@ Video trên thẻ ghép vài cảnh ngắn để xem nhanh. Thời lượng hi�
 
 Bấm **Lưu link mẫu**, nhập link chia sẻ CapCut hoặc TikTok và từ khóa rồi chọn **Lưu vào kho chung**. Người dùng cùng máy chủ có thể tìm lại từ khóa này. Máy chủ kiểm tra định dạng và tên miền, bỏ tham số theo dõi và chỉ lưu liên kết trong MySQL. Máy chủ không mở link được dán để xác minh nội dung. Người dùng có thể gắn thêm từ khóa cho một mẫu đã có.
 
-## Xem trọn mẫu có tiếng
+## Âm thanh gốc của mẫu
 
-Khi cập nhật danh sách tuần, chuẩn bị thêm bản đầy đủ cho từng mẫu. Chạm vào video hoặc nút loa để bật và tắt tiếng ngay trên thẻ. Chỉ một thẻ phát tiếng tại một thời điểm. Nút phóng to mở bản đầy đủ trong Lovia. Chỉ tiêu đề và nút dùng mẫu mở liên kết gốc.
+Lovia chỉ bật tiếng cho MP4 có trong `public/previews/templates.json` khi URL nguồn, mã mẫu và tên tệp trùng khớp. Cả thẻ và màn hình xem lớn đều dùng cùng một MP4. Nếu thiếu tiếng, nút loa hiển thị “Mẫu này chưa có âm thanh gốc.” Người dùng vẫn có thể mở liên kết gốc.
 
-- Với video đầy đủ có âm thanh do người dùng cung cấp, lưu bản MP4 H.264/AAC vào `music/capcut/<id>.mp4`. Tệp này luôn được ưu tiên.
-- Nếu chỉ có phần hình, lưu video H.264 dọc đầy đủ không âm thanh vào `music/capcut-silent/<id>.mp4`. Chọn bài đã có trong thư viện người dùng và ghi mã hai chữ số vào trường `listenId` của mẫu trong `server/weekly.json`. Ưu tiên đúng bài và bản phối. Nếu chọn bài khác, giữ đúng tên nhạc gốc ở `song`. Trình phát tự hiển thị tên bài nghe thử riêng.
-- Chạy `rtk proxy npm.cmd run preview:sound` để ghép nhạc cục bộ, cân âm lượng và giảm âm cuối đoạn. Lệnh tạo `music/capcut/<id>-<listenId>.mp4`. Nếu đổi bài, chỉ giữ một bản ghép cho mỗi mã trong thư mục này. Nếu đặt `MUSIC_DIR`, các bản nghe thử nằm trong thư mục con `capcut` của thư viện đó.
-- Kiểm tra thời lượng, âm thanh và khả năng tua trước khi cập nhật. Nếu chỉ có đoạn hình không tiếng, chạm vào loa sẽ hiện thông báo tại chỗ. Các tệp nhạc gốc trong `music/` vẫn nằm riêng trên máy.
-
-## Bản có tiếng trên Vercel
-
-Chỉ đưa những bản được phép công khai vào `public/capcut/<id>-<listenId>.mp4`. Giữ nguyên tệp ngắn `<id>.mp4` để thẻ tự chạy không tiếng. Sử dụng H.264, AAC và đặt thông tin MP4 ở đầu tệp để phát nhanh.
-
-Khi khởi động, backend cập nhật `video_templates.preview_url` cho mẫu tuần chưa chỉnh sửa nếu có tệp tương ứng. API cung cấp đoạn ngắn trong `preview` và video có tiếng trong `playback.url`. Lovia chỉ tải bản có tiếng khi người dùng yêu cầu. Trên máy phát triển, bản nghe thử riêng trong thư viện cục bộ vẫn được ưu tiên.
+Đặt MP4 có tiếng vào `music/originals` theo mã mẫu hoặc đặt bản tiếng gốc cùng mã nếu đã có hình. Chạy `npm.cmd run previews:sync` và xem [hướng dẫn đồng bộ](PREVIEWS.md). Không dùng bản ghép từ thư viện nhạc. Server tự chuyển đường dẫn ghép cũ của mẫu tuần về hình không tiếng khi chưa có bản gốc được xác minh.

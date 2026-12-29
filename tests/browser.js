@@ -148,16 +148,17 @@ try {
   await first.locator('.cc-expand').click()
   await page.waitForFunction(() => {
     const v = document.querySelector('.cc-full video')
-    return v && v.currentTime > 0 && !v.paused && !v.muted && v.controls && !v.loop
+    return v && v.currentTime > 0 && !v.paused && v.muted && v.controls && !v.loop
   })
   assert.equal(await page.locator('.cc-preview video').count(), 0)
-  assert.equal(await page.locator('.cc-now strong').textContent(), 'Thành Đô')
+  assert.equal(await page.locator('.cc-now strong').textContent(), title)
+  assert.match(await page.locator('.cc-now small').textContent(), /chưa có âm thanh gốc/)
   await page.locator('.cc-full video').evaluate((v) => (v.currentTime = 5))
   await page.keyboard.press('Escape')
   await first.locator('.cc-expand').click()
   await page.waitForFunction(() => {
     const v = document.querySelector('.cc-full video')
-    return v && v.currentTime > 0 && v.currentTime < 2 && !v.muted && !v.paused
+    return v && v.currentTime > 0 && v.currentTime < 2 && v.muted && !v.paused
   })
   await click('Đóng')
   await page.locator('.cc-preview video').first().waitFor()
@@ -170,6 +171,17 @@ try {
   })
   await phone.route('https://www.capcut.com/**', (route) =>
     route.fulfill({ body: 'CapCut fallback', contentType: 'text/html' })
+  )
+  // Test with a generated fixture even on a checkout with no private MP4s.
+  await phone.route('**/api/tiktok*', async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    const clip = data.clips[0]
+    if (clip) clip.preview_url = '/previews/tt_' + clip.id + '-0123456789abcdef.mp4'
+    await route.fulfill({ response, json: data })
+  })
+  await phone.route('**/previews/tt_*-0123456789abcdef.mp4', (route) =>
+    route.fulfill({ path: join(root, 'Mau 3.mp4'), contentType: 'video/mp4' })
   )
   await phone.goto(url)
   await checkMusic(phone, true)
@@ -184,17 +196,22 @@ try {
   const phoneCard = phone.locator('.cc-grid article').first()
   const before = phone.url()
   await phoneCard.locator('.cc-sound span').tap()
-  await phone.waitForFunction(() => {
-    const v = document.querySelector('.cc-preview video')
-    return v && !v.paused && !v.muted && v.currentTime > 0
-  })
+  await phoneCard.getByRole('status').waitFor()
+  assert.match(await phoneCard.getByRole('status').innerText(), /chưa có âm thanh gốc/)
+  assert.ok(await phoneCard.locator('video').evaluate((v) => v.muted))
   assert.equal(await phone.locator('dialog').count(), 0)
-  const heart = phoneCard.locator('.heart')
-  await heart.tap()
+  await phoneCard.locator('.heart').tap()
   await phoneCard.locator('.heart.liked').waitFor()
-  assert.ok(await phoneCard.locator('video').evaluate((v) => !v.muted && !v.paused))
-  await phoneCard.locator('.cc-sound').tap()
-  assert.ok(await phoneCard.locator('video').evaluate((v) => v.muted && !v.paused))
+  const tikPhone = phone.locator('.tik-card').first()
+  await tikPhone.scrollIntoViewIfNeeded()
+  await tikPhone.locator('.cc-sound').tap()
+  await phone.waitForFunction(() => {
+    const v = document.querySelector('.tik-card video')
+    return v && !v.muted && !v.paused && v.currentTime > 0 && v.src.includes('/previews/tt_')
+  })
+  assert.equal(await phone.locator('video').evaluateAll((vs) => vs.filter((v) => !v.muted).length), 1)
+  await tikPhone.locator('.cc-sound').tap()
+  await phoneCard.scrollIntoViewIfNeeded()
   const silentCard = phone.locator('.cc-grid article').nth(1)
   assert.equal(await silentCard.locator('a').count(), 2)
   await silentCard.locator('button.cc-sound span').tap()
@@ -225,7 +242,7 @@ try {
   await page.locator('.searchbox input').fill(song)
   await page.getByText(title, { exact: true }).first().waitFor()
   await page.locator('.searchbox input').clear()
-  await page.locator('.cc-grid .tik-card iframe').first().waitFor()
+  await page.locator('.cc-grid .tik-card').first().waitFor()
   assert.equal(await page.locator('.catalog .cc-grid').count(), 1)
   assert.equal(await page.getByText('Sửa trong Lovia').count(), 0)
   assert.equal(await page.getByText('Tải & chỉnh sửa').count(), 0)
@@ -269,13 +286,16 @@ try {
   await other.close()
   await page.locator('.searchbox input').fill('giut giut')
   const tik = page.locator('.cc-grid .tik-card').first()
-  await tik.locator('iframe').waitFor()
+  await tik.scrollIntoViewIfNeeded()
+  await tik.locator('video, .tik-unavailable').waitFor()
   assert.equal(await page.locator('.search-away').count(), 0)
   assert.deepEqual(lookups, [])
   const link = tik.getByRole('link', { name: 'Xem trên TikTok' })
   const target = await link.getAttribute('href')
   assert.match(target, /^https:\/\/www\.tiktok\.com\/@[\w.]+\/video\/\d+$/)
-  assert.ok((await tik.locator('iframe').getAttribute('src')).includes(target.split('/').at(-1)))
+  if (await tik.locator('video').count())
+    assert.ok((await tik.locator('video').getAttribute('src')).includes(target.split('/').at(-1)))
+  else assert.match(await tik.innerText(), /chưa có âm thanh gốc/)
   await page
     .context()
     .route('https://www.tiktok.com/@*/video/*', (route) => route.fulfill({ body: 'TikTok' }))

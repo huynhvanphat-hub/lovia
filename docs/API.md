@@ -31,7 +31,7 @@ Các đường dẫn dưới đây có tiền tố `/api`. Xem [MySQL](MYSQL.md)
 | --- | --- | --- |
 | GET | `/health` | `{"ok":true}` |
 | GET | `/templates` | Danh mục Lovia cùng `weekly.date` và `weekly.items`. Trình duyệt lọc danh sách tuần theo chủ đề, tên mẫu, nhạc và tác giả. |
-| GET | `/capcut/:id/play` | Video MP4 có âm thanh cho mẫu đã công bố, hỗ trợ Range để tua. Trong `weekly.items` và `archived`, `playback.url` dẫn tới video, `playback.track` là tên bài nghe thử hoặc null nếu dùng tiếng trong video gốc. Thiếu `playback` thì mở liên kết CapCut. |
+| GET | `/capcut/:id/play` | Trả MP4 gốc đã xuất đúng mã CapCut, hỗ trợ Range. Trả 404 nếu thiếu bản có tiếng. `playback.url` trùng `preview` khi có bản đã xác minh. |
 | GET | `/template-search?q=hoang%20hon` | Chỉ tìm trong Lovia. Trả `capcut` (gồm các tuần trước), `templates` và `shared`. Tối đa 100 ký tự. |
 | POST | `/template-links` | Gửi JSON `{"query":"tên mẫu","url":"https://www.capcut.com/t/abcd1234/"}`. Từ khóa và URL được chia sẻ trên máy chủ này. Trả 201 khi thêm, 200 khi đã có cùng link và từ khóa. |
 | GET | `/capcut-search?q=tinh%20yeu` | Sau khi bấm nút, kiểm tra trang chủ đề bằng HEAD rồi chuyển hướng 302 sang CapCut hoặc Google giới hạn trên capcut.com. |

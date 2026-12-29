@@ -1,44 +1,67 @@
 import path from 'node:path'
-import { readdirSync } from 'node:fs'
-import { songs } from '../shared/music.js'
+import { readFileSync, existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
+import { parseShare } from './template-links.js'
 
-// Only published templates can be requested. A supplied original takes precedence over a local mix.
-export function previewSound(dir = 'music') {
-  const folder = path.resolve(dir, 'capcut')
-  function files() {
-    const map = new Map()
-    let entries
-    try {
-      entries = readdirSync(folder, { withFileTypes: true })
-    } catch (err) {
-      if (err.code === 'ENOENT') return map
-      throw err
-    }
-    for (const file of entries) {
-      if (!file.isFile()) continue
-      const match = /^(\d{17,20})(?:-(\d\d))?\.mp4$/.exec(file.name)
-      if (!match) continue
-      const [, id, track] = match
-      const song = songs.find((s) => s.id === track)
-      const key = 'cc_' + id
-      if (track && (!song || map.has(key))) continue
-      map.set(key, { path: path.join(folder, file.name), title: song?.title ?? null })
-    }
-    return map
+const directory = fileURLToPath(new URL('../public/previews/', import.meta.url))
+
+export function previewKey(link) {
+  return /^(cc|tt)_\d+$/.test(link.key)
+    ? link.key
+    : 'short_' + createHash('sha256').update(link.url).digest('hex').slice(0, 16)
+}
+
+// Require the URL, manifest key and exported filename to identify the same template.
+export function publishedPreviews(folder = directory) {
+  const previews = new Map()
+  let index
+  try {
+    index = JSON.parse(readFileSync(path.join(folder, 'templates.json'), 'utf8'))
+  } catch {
+    return previews
   }
+  for (const [key, entry] of Object.entries(index || {})) {
+    const file = /^\/previews\/((?:(?:cc|tt)_\d{15,22}|short_[a-f0-9]{16})-[a-f0-9]{16}\.mp4)$/.exec(
+      entry?.preview_url
+    )?.[1]
+    if (!file?.startsWith(key + '-') || !existsSync(path.join(folder, file))) continue
+    try {
+      const link = parseShare(entry.url)
+      if (previewKey(link) === key) previews.set(link.url, entry.preview_url)
+    } catch {
+      /* Ignore invalid entries without disabling unrelated cards. */
+    }
+  }
+  return previews
+}
+
+export function legacyMix(url) {
+  return /^\/capcut\/\d{17,20}-\d{2}\.mp4(?:[?#].*)?$/i.test(url)
+}
+
+export function silentPreview(id, url) {
+  const match = /^cc_(\d{17,20})$/.exec(id)
+  return match && url?.endsWith('/' + match[1]) ? '/capcut/' + match[1] + '.mp4' : null
+}
+
+export function previewSound(folder = directory) {
   return {
     describe(items) {
-      if (!items.length) return []
-      const available = files()
-      return items.map((t) => {
-        const entry = available.get(t.id)
-        if (!entry || (t.platform && (t.platform !== 'CapCut' || !t.url.endsWith('/' + t.id.slice(3)))))
-          return t
-        return { ...t, playback: { url: '/api/capcut/' + t.id + '/play', track: entry.title } }
+      const previews = publishedPreviews(folder)
+      return items.map(({ playback, listenId, ...item }) => {
+        const url = previews.get(item.url)
+        if (url) return { ...item, preview: url, playback: { url, track: null } }
+        if (legacyMix(item.preview) || /^\/previews\/(?:cc|tt|short)_/.test(item.preview))
+          return { ...item, preview: silentPreview(item.id, item.url) }
+        return item
       })
     },
     file(id) {
-      return files().get(id)?.path
+      if (!/^cc_\d{17,20}$/.test(id)) return
+      for (const url of publishedPreviews(folder).values()) {
+        if (url.startsWith('/previews/' + id + '-')) return path.join(folder, path.basename(url))
+      }
     },
   }
 }

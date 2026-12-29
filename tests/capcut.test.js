@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { catalog } from '../server/mysql/catalog.js'
+import { catalog, syncPreviewUrls } from '../server/mysql/catalog.js'
 import { previewSound } from '../server/preview-sound.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -42,27 +42,57 @@ test('CapCut catalogue validates links and preserves saved templates when publis
   }
 })
 
-test('Bản đầy đủ ưu tiên video có âm thanh của người dùng và chỉ công bố đường dẫn API', () => {
+test('Chỉ phát bản gốc có URL và mã tệp khớp, bỏ qua bản ghép cũ', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lovia-preview-'))
   const audio = previewSound(dir)
-  const item = edition().items[0]
+  const [item, other] = edition().items
   const id = item.id.slice(3)
-  assert.deepEqual(audio.describe([item]), [item])
   mkdirSync(join(dir, 'capcut'))
-  const path = (name) => join(dir, 'capcut', id + name)
-  writeFileSync(path('-99.mp4'), 'invalid')
+  writeFileSync(join(dir, 'capcut', id + '-01.mp4'), 'mix')
+  const old = { ...item, playback: { url: '/capcut/' + id + '-01.mp4', track: 'Thành Đô' } }
+  assert.equal(audio.describe([old])[0].playback, undefined)
   assert.equal(audio.file(item.id), undefined)
-  writeFileSync(path('-01.mp4'), 'mix')
-  const mixed = audio.describe([item])[0]
-  assert.deepEqual(mixed.playback, { url: '/api/capcut/' + item.id + '/play', track: 'Thành Đô' })
-  assert.equal(audio.file(item.id), path('-01.mp4'))
-  writeFileSync(path('.mp4'), 'original')
-  assert.equal(audio.file(item.id), path('.mp4'))
-  assert.equal(audio.describe([item])[0].playback.track, null)
-  assert.equal(audio.file('../' + item.id), undefined)
+  const file = item.id + '-0123456789abcdef.mp4'
+  const preview_url = '/previews/' + file
+  writeFileSync(join(dir, file), 'original')
+  const set = (url) =>
+    writeFileSync(join(dir, 'templates.json'), JSON.stringify({ [item.id]: { url, preview_url } }))
+  set(other.url)
+  assert.equal(audio.describe([other])[0].playback, undefined)
+  set(item.url)
+  const [card] = audio.describe([old])
+  assert.equal(card.preview, preview_url)
+  assert.deepEqual(card.playback, { url: preview_url, track: null })
+  assert.equal(audio.file(item.id), join(dir, file))
 })
 
-test('MP4 công khai có tiếng chỉ được dùng khi nghe thử đúng mẫu', async () => {
+test('Đồng bộ MySQL thay bản ghép cũ bằng hình đúng mẫu và bỏ qua đường dẫn đã chuẩn', async () => {
+  const [a, b] = edition().items
+  const old = a.preview.replace('.mp4', '-01.mp4')
+  const calls = []
+  const pool = {
+    getConnection: async () => pool,
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {},
+    release() {},
+    execute: async (sql, params) => {
+      if (sql.includes('SELECT'))
+        return [
+          [
+            { id: a.id, capcut_url: a.url, preview_url: old },
+            { id: b.id, capcut_url: b.url, preview_url: b.preview },
+          ],
+        ]
+      calls.push(params)
+      return [{ affectedRows: 1 }]
+    },
+  }
+  await syncPreviewUrls(pool, [a, b])
+  assert.deepEqual(calls, [[a.preview, a.id, a.url, old]])
+})
+
+test('Thẻ SQL không bao giờ trả URL nhạc ghép', async () => {
   const t = edition().items[0]
   const id = t.id.slice(3)
   const url = '/capcut/' + id + '-01.mp4'
@@ -73,7 +103,7 @@ test('MP4 công khai có tiếng chỉ được dùng khi nghe thử đúng mẫ
     items: [card],
   } = await feed.current()
   assert.equal(card.preview, t.preview)
-  assert.deepEqual(card.playback, { url, track: 'Thành Đô' })
+  assert.equal(card.playback, undefined)
   row.preview_url = t.preview
   assert.equal((await feed.current()).items[0].playback, undefined)
   row.preview_url = url
