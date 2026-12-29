@@ -288,7 +288,7 @@ function Discover({ categories, cardProps, weekly, showMusic, track, clearMusic,
         )}
         {term ? (
           <TemplateResults
-            key={term + '-' + (receipt?.at || 0)}
+            key={term + '-' + (receipt?.at || 0) + '-' + (weekly.revision || 0)}
             query={term}
             notice={receipt?.message}
             add={() => setAdding(true)}
@@ -430,6 +430,45 @@ function App() {
   const [track, setTrack] = useState(null)
   const [modal, setModal] = useState('')
   const [error, setError] = useState('')
+  const refreshRequest = useRef()
+  const channel = useRef()
+  async function refreshCatalog() {
+    refreshRequest.current?.abort()
+    const controller = new AbortController()
+    refreshRequest.current = controller
+    const options = { signal: controller.signal, cache: 'no-store' }
+    try {
+      const items = await api('/templates', options)
+      if (controller.signal.aborted) return
+      setCatalog((prev) => ({
+        ...items,
+        weekly: { ...items.weekly, revision: (prev?.weekly.revision || 0) + 1 },
+      }))
+      if (getPage() === 'library') {
+        const updated = await api('/me', options)
+        if (!controller.signal.aborted) setMe(updated)
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e.message)
+    }
+  }
+  const loaded = !!catalog
+  useEffect(() => {
+    if (!loaded) return
+    const onFocus = () => {
+      if (!document.hidden && ['home', 'library'].includes(getPage())) refreshCatalog()
+    }
+    window.addEventListener('focus', onFocus)
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel.current = new BroadcastChannel('lovia-catalog')
+      channel.current.onmessage = refreshCatalog
+    }
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      channel.current?.close()
+      refreshRequest.current?.abort()
+    }
+  }, [loaded])
   useEffect(() => {
     Promise.all([api('/me'), api('/templates')])
       .then(([user, items]) => {
@@ -440,6 +479,7 @@ function App() {
       .catch(() => setError('Không thể tải dữ liệu. Vui lòng kiểm tra máy chủ.'))
     const navigate = () => {
       setPage(getPage())
+      if (['home', 'library'].includes(getPage())) refreshCatalog()
       setEditor(null)
       setModal('')
       window.scrollTo(0, 0)
@@ -531,12 +571,15 @@ function App() {
           (me.user?.role === 'admin' ? (
             <Admin
               user={me.user}
-              refresh={() =>
-                api('/templates')
-                  .then(setCatalog)
-                  .catch((e) => setError(e.message))
-              }
+              refresh={() => {
+                channel.current?.postMessage('refresh')
+                refreshCatalog()
+              }}
             />
+          ) : !me.user ? (
+            <Empty action={() => setModal('account')} label="Đăng nhập">
+              Hãy đăng nhập bằng tài khoản quản trị của {location.hostname}.
+            </Empty>
           ) : (
             <Empty action={() => go('home')} label="Trang chủ">
               Bạn cần quyền quản trị để mở trang này.

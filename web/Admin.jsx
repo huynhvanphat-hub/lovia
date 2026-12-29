@@ -29,10 +29,13 @@ const fields = {
     ['tiktok_url', 'Link TikTok review (tùy chọn)', 'url'],
   ],
 }
+const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+const website = 'https://lovia-vn.vercel.app/'
+
 export default function Admin({ user, refresh }) {
   const [tab, setTab] = useState('templates')
   const [list, setList] = useState([])
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(() => new URLSearchParams(location.search).get('template') || '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -54,9 +57,9 @@ export default function Admin({ user, refresh }) {
     return () => c.abort()
   }, [endpoint, revision])
   const visible = list.filter((t) =>
-    normalize([t.name, t.title, t.tags, t.email, t.address, t.category, t.music_name].join(' ')).includes(
-      normalize(filter)
-    )
+    normalize(
+      [t.id, t.name, t.title, t.tags, t.email, t.address, t.category, t.music_name].join(' ')
+    ).includes(normalize(filter))
   )
   async function change(row, method, body) {
     if (busy) return
@@ -99,6 +102,18 @@ export default function Admin({ user, refresh }) {
         Về trang chủ
       </a>
       <h1>Quản trị Lovia</h1>
+      {local ? (
+        <p className="manage-scope">
+          <strong>Bản trên máy</strong> · Thay đổi ở đây chỉ áp dụng trên máy này.{' '}
+          <a href={website + '#admin'} target="_blank" rel="noreferrer">
+            Mở quản trị lovia-vn.vercel.app ↗
+          </a>
+        </p>
+      ) : (
+        <p className="manage-scope">
+          Đang quản lý website <strong>{location.hostname}</strong>
+        </p>
+      )}
       <div className="manage-tabs">
         {Object.entries(tabs).map(([k, [label, Icon]]) => (
           <button
@@ -178,7 +193,17 @@ export default function Admin({ user, refresh }) {
                   </button>
                   <button disabled={busy} onClick={() => change(t, 'PATCH', { is_active: !t.is_active })}>
                     {t.is_active ? 'Ẩn mẫu' : 'Bật mẫu'}
+                    {local && ' trên máy'}
                   </button>
+                  {local && (
+                    <a
+                      href={website + '?template=' + encodeURIComponent(t.id) + '#admin'}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Quản lý trên web ↗
+                    </a>
+                  )}
                 </>
               ) : tab === 'places' ? (
                 <>

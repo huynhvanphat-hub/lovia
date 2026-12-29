@@ -8,6 +8,7 @@ import { createApp } from '../server/app.js'
 import { createUser } from '../server/mysql/auth.js'
 import { connect, one } from '../server/mysql/connect.js'
 import { publishWeek } from '../server/mysql/catalog.js'
+import { importTemplateVisibility } from '../server/mysql/store.js'
 import { edition } from '../server/capcut.js'
 
 assert.ok(!process.env.DATABASE_URL, 'Không chạy kiểm thử trên database đám mây.')
@@ -168,9 +169,22 @@ try {
   assert.equal((await a('/template-search?q=ca+phe+' + suffix)).capcut[0].id, id)
   await admin('/admin/templates/' + id, 'PATCH', { is_active: false }, 204)
   assert.ok(!(await a('/templates')).weekly.items.some((item) => item.id === id))
+  assert.ok(!(await a('/me')).favorites.includes(id))
   assert.equal((await a('/template-search?q=' + suffix)).capcut.length, 0)
   await admin('/admin/templates/' + id, 'PATCH', { is_active: true }, 204)
+  assert.ok((await a('/me')).favorites.includes(id))
   await publishWeek(db, edition())
+  const moderatedId = 'cc_7691608778327723285'
+  if (edition().items.some((item) => item.id === moderatedId)) {
+    await db.execute('DELETE FROM migrations WHERE name=?', ['visibility-' + moderatedId + '-v1'])
+    await importTemplateVisibility(db)
+    await publishWeek(db, edition())
+    const visible = async () => (await a('/templates')).weekly.items.some((item) => item.id === moderatedId)
+    assert.equal(await visible(), false)
+    await admin('/admin/templates/' + moderatedId, 'PATCH', { is_active: true }, 204)
+    await importTemplateVisibility(db)
+    assert.equal(await visible(), true)
+  }
   const shared = { query: 'biển ' + suffix, url: 'https://vt.tiktok.com/Z' + suffix + '/' }
   await a('/template-links', 'POST', shared, 201)
   await b('/template-links', 'POST', shared)

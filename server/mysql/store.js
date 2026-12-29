@@ -5,6 +5,20 @@ import { venues, insertPlace } from './venues.js'
 import { workshops } from '../workshops.js'
 import { edition } from '../capcut.js'
 
+// Import the moderation decision made before the two admin panels were distinguished.
+// Record it once so a later "Bật mẫu" on the website survives restarts and weekly updates.
+export async function importTemplateVisibility(pool) {
+  await transaction(pool, async (c) => {
+    const applied = await rows(c, 'INSERT IGNORE INTO migrations(name) VALUES(?)', [
+      'visibility-cc_7691608778327723285-v1',
+    ])
+    if (applied.affectedRows)
+      await rows(c, "UPDATE video_templates SET is_active=0 WHERE id=? AND kind='weekly'", [
+        'cc_7691608778327723285',
+      ])
+  })
+}
+
 export async function seedPublicPlaces(c) {
   const places = JSON.parse(readFileSync(new URL('./places.json', import.meta.url), 'utf8'))
   const values = places.map((p) => [
@@ -69,6 +83,7 @@ export async function initialize(env, legacy) {
     const last = await one(pool, 'SELECT MAX(edition) AS dt FROM video_templates')
     if (!last.dt || last.dt < seed.date) await publishWeek(pool, seed)
     else await syncPreviewUrls(pool, seed.items)
+    if (env.API_ONLY === 'true') await importTemplateVisibility(pool)
     return { pool, ...catalog(pool), ...venues(pool) }
   } catch (e) {
     e.loviaStage = stage
