@@ -19,6 +19,26 @@ export async function importTemplateVisibility(pool) {
   })
 }
 
+// Correct the existing edition just once, leaving future admin edits intact.
+export async function importMusicNames(pool, seed) {
+  if (seed.date !== '2026-12-25') return
+  const targets = seed.items.filter((t) => t.id !== 'cc_7691608778327723285')
+  if (!targets.length) return
+  await transaction(pool, async (c) => {
+    const applied = await rows(c, 'INSERT IGNORE INTO migrations(name) VALUES(?)', [
+      'capcut-music-names-2026-12-25-v1',
+    ])
+    if (!applied.affectedRows) return
+    await rows(
+      c,
+      `UPDATE video_templates SET music_name = CASE id
+       ${targets.map(() => 'WHEN ? THEN ?').join(' ')} ELSE music_name END
+       WHERE kind='weekly' AND edition=? AND id IN (${targets.map(() => '?').join(',')})`,
+      [...targets.flatMap((t) => [t.id, t.song]), seed.date, ...targets.map((t) => t.id)]
+    )
+  })
+}
+
 export async function seedPublicPlaces(c) {
   const places = JSON.parse(readFileSync(new URL('./places.json', import.meta.url), 'utf8'))
   const values = places.map((p) => [
@@ -83,6 +103,7 @@ export async function initialize(env, legacy) {
     const last = await one(pool, 'SELECT MAX(edition) AS dt FROM video_templates')
     if (!last.dt || last.dt < seed.date) await publishWeek(pool, seed)
     else await syncPreviewUrls(pool, seed.items)
+    await importMusicNames(pool, seed)
     if (env.API_ONLY === 'true') await importTemplateVisibility(pool)
     return { pool, ...catalog(pool), ...venues(pool) }
   } catch (e) {
