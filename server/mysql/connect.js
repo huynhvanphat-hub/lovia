@@ -166,6 +166,24 @@ export async function schema(pool) {
   const sql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
   for (const statement of sql.split(';')) if (statement.trim()) await pool.query(statement)
 
+  const columns = await rows(
+    pool,
+    `SELECT COLUMN_NAME AS field_name FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='video_templates' AND COLUMN_NAME IN ('music_start','music_end')`
+  )
+  for (const [field, fallback] of [
+    ['music_start', '0'],
+    ['music_end', 'NULL'],
+  ]) {
+    if (!columns.some((row) => row.field_name === field)) {
+      try {
+        await pool.query(`ALTER TABLE video_templates ADD COLUMN ${field} DOUBLE NULL DEFAULT ${fallback}`)
+      } catch (e) {
+        if (e.code !== 'ER_DUP_FIELDNAME') throw e
+      }
+    }
+  }
+
   // Existing accounts predate email verification. Never re-verify pending signups on restart.
   const verified = await one(
     pool,

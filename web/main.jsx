@@ -460,17 +460,28 @@ function App() {
   useEffect(() => {
     if (!revision || !['home', 'library'].includes(page)) return
     const controller = new AbortController()
-    const timer = setInterval(async () => {
-      if (document.hidden) return
-      try {
-        const current = await api('/templates/revision', { signal: controller.signal, cache: 'no-store' })
-        if (!controller.signal.aborted && current.revision !== revision) refreshCatalog()
-      } catch {
-        // A temporarily offline tab retries on the next tick.
+    let timer
+    async function watch() {
+      if (document.hidden) {
+        timer = setTimeout(watch, 2000)
+        return
       }
-    }, 30000)
+      let delay = 500
+      try {
+        const current = await api('/templates/revision?since=' + encodeURIComponent(revision), {
+          signal: controller.signal,
+          cache: 'no-store',
+        })
+        if (!controller.signal.aborted && current.revision !== revision) await refreshCatalog()
+      } catch {
+        delay = 3000
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(watch, delay)
+      }
+    }
+    watch()
     return () => {
-      clearInterval(timer)
+      clearTimeout(timer)
       controller.abort()
     }
   }, [revision, page])

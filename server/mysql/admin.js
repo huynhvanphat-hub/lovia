@@ -1,5 +1,4 @@
 import { legacyMix } from '../preview-sound.js'
-import { randomUUID } from 'node:crypto'
 import { normalize } from '../../shared/search.js'
 import { HttpError, input } from '../places.js'
 import { parseShare } from '../template-links.js'
@@ -8,6 +7,16 @@ import { loggedIn, admin, httpsImage } from './auth.js'
 import { rows, one, transaction } from './connect.js'
 import { insertPlace } from './venues.js'
 import { templateId } from './catalog.js'
+import { rangeError } from '../../shared/music-range.js'
+
+function musicRange(data, current = {}) {
+  const music_start = (data.music_start === undefined ? current.music_start : data.music_start) ?? 0
+  const music_end = (data.music_end === undefined ? current.music_end : data.music_end) ?? null
+  const error = rangeError(music_start, music_end)
+  if (error) throw new HttpError(400, error)
+  return { music_start, music_end }
+}
+const hasRange = (body) => body && ('music_start' in body || 'music_end' in body)
 
 const requireRow = async (c, sql, id) => {
   const item = await one(c, sql, [id])
@@ -58,6 +67,70 @@ export function adminRoutes(api, store, json, sync) {
     pending = result.catch(() => {})
     return result
   }
+  const templates =
+    "SELECT id,title,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,music_start,music_end,badge,is_active,kind FROM video_templates ORDER BY kind='admin' DESC,created_at DESC,sort_order"
+  async function pullTemplates() {
+    const { items } = await sync()
+    const online = new Map(items.map((t) => [t.id, t]))
+    const local = await rows(store.pool, templates)
+    let changed = false
+    await transaction(store.pool, async (c) => {
+      for (const row of local) {
+        const match = online.get(row.id)
+        if (!match) {
+          row.localOnly = true
+          continue
+        }
+        online.delete(row.id)
+        const range = musicRange(match, row)
+        if (
+          Boolean(row.is_active) === Boolean(match.is_active) &&
+          row.music_start === range.music_start &&
+          row.music_end === range.music_end
+        )
+          continue
+        Object.assign(row, range, { is_active: match.is_active })
+        changed = true
+        await rows(c, 'UPDATE video_templates SET is_active=?,music_start=?,music_end=? WHERE id=?', [
+          row.is_active,
+          row.music_start,
+          row.music_end,
+          row.id,
+        ])
+      }
+    })
+    if (changed) store.templatesChanged()
+    return [...local, ...Array.from(online.values(), (t) => ({ ...t, onlineOnly: true }))]
+  }
+  // Local readers also see edits made directly on Render. Share one check across tabs.
+  if (sync?.revision) {
+    let seen,
+      checking,
+      nextCheck = 0
+    store.checkOnline = () => {
+      if (!checking && Date.now() >= nextCheck) {
+        nextCheck = Date.now() + 2500
+        checking = sync
+          .revision()
+          .then(async (revision) => {
+            if (revision && revision !== seen) {
+              await ordered(pullTemplates)
+              seen = revision
+            }
+          })
+          .catch(() => {
+            nextCheck = Date.now() + 10000
+          })
+          .finally(() => {
+            checking = null
+          })
+      }
+    }
+    api.get(['/templates', '/templates/revision'], (req, res, next) => {
+      store.checkOnline()
+      next()
+    })
+  }
   api.use(router, loggedIn, admin, json)
   api.get('/admin/:type', async (req, res) => {
     const query = {
@@ -65,33 +138,11 @@ export function adminRoutes(api, store, json, sync) {
         'SELECT id,name,email,role,is_active,is_verified,partner_id,created_at FROM users ORDER BY created_at DESC',
       places:
         "SELECT id,name,address,lat,lng,category,gmap_url,tiktok_url,status,created_at FROM places ORDER BY status='pending' DESC,created_at DESC",
-      templates:
-        "SELECT id,title,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,is_active,kind FROM video_templates ORDER BY kind='admin' DESC,created_at DESC,sort_order",
+      templates,
     }
     if (!Object.hasOwn(query, req.params.type)) throw new HttpError(404, 'Danh sách không hợp lệ.')
     if (sync && req.params.type === 'templates') {
-      const list = await ordered(async () => {
-        const { items } = await sync()
-        const online = new Map(items.map((t) => [t.id, t]))
-        const local = await rows(store.pool, query.templates)
-        let changed = false
-        await transaction(store.pool, async (c) => {
-          for (const row of local) {
-            const match = online.get(row.id)
-            if (!match) {
-              row.localOnly = true
-              continue
-            }
-            online.delete(row.id)
-            if (Boolean(row.is_active) === Boolean(match.is_active)) continue
-            row.is_active = match.is_active
-            changed = true
-            await rows(c, 'UPDATE video_templates SET is_active=? WHERE id=?', [row.is_active, row.id])
-          }
-        })
-        if (changed) store.templateRevision = randomUUID()
-        return [...local, ...Array.from(online.values(), (t) => ({ ...t, onlineOnly: true }))]
-      })
+      const list = await ordered(pullTemplates)
       return res.json(list)
     }
     res.json(await rows(store.pool, query[req.params.type]))
@@ -120,39 +171,64 @@ export function adminRoutes(api, store, json, sync) {
   })
   api.post('/admin/templates', async (req, res) => {
     const { id, values } = template(req.body || {})
+    const range = musicRange(req.body)
     try {
       await rows(
         store.pool,
-        `INSERT INTO video_templates(id,title,title_no_accent,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,edited)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`,
-        [id, ...values]
+        `INSERT INTO video_templates(id,title,title_no_accent,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,music_start,music_end,edited)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
+        [id, ...values, range.music_start, range.music_end]
       )
     } catch (e) {
       if (e.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'Link này đã có. Hãy sửa mẫu hiện tại.')
       throw e
     }
-    store.templateRevision = randomUUID()
+    store.templatesChanged()
     res.status(201).json({ id })
   })
-  api.put('/admin/templates/:id', async (req, res) => {
-    const { values } = template(req.body || {})
-    const id = req.params.id
-    await requireRow(store.pool, 'SELECT id FROM video_templates WHERE id=?', id)
-    const duplicate = await one(
-      store.pool,
-      'SELECT id FROM video_templates WHERE id<>? AND (capcut_url=? OR tiktok_url=?)',
-      [id, values[3], values[4]]
-    )
-    if (duplicate) throw new HttpError(409, 'Đã có mẫu dùng link này.')
-    await rows(
-      store.pool,
-      `UPDATE video_templates SET title=?,title_no_accent=?,tags=?,capcut_url=?,tiktok_url=?,preview_url=?,duration=?,photo_count=?,music_name=?,badge=?,edited=1,kind='admin' WHERE id=?`,
-      [...values, id]
-    )
-    store.templateRevision = randomUUID()
+  async function edit(req, res) {
+    const { id } = req.params
+    const data = req.body || {}
+    const full =
+      req.method === 'PUT' && Object.keys(data).some((k) => !['music_start', 'music_end'].includes(k))
+    if (!full && !hasRange(data)) throw new HttpError(400, 'Thiếu thông tin mẫu.')
+    const values = full ? template(data).values : null
+    await ordered(async () => {
+      const current = await requireRow(
+        store.pool,
+        'SELECT music_start,music_end FROM video_templates WHERE id=?',
+        id
+      )
+      const range = musicRange(data, current)
+      if (
+        full &&
+        (await one(
+          store.pool,
+          'SELECT id FROM video_templates WHERE id<>? AND (capcut_url=? OR tiktok_url=?)',
+          [id, values[3], values[4]]
+        ))
+      )
+        throw new HttpError(409, 'Đã có mẫu dùng link này.')
+      if (sync && hasRange(data)) await sync(id, range)
+      const fields = full
+        ? "title=?,title_no_accent=?,tags=?,capcut_url=?,tiktok_url=?,preview_url=?,duration=?,photo_count=?,music_name=?,badge=?,edited=1,kind='admin',"
+        : ''
+      await rows(store.pool, `UPDATE video_templates SET ${fields}music_start=?,music_end=? WHERE id=?`, [
+        ...(values || []),
+        range.music_start,
+        range.music_end,
+        id,
+      ])
+      store.templatesChanged()
+    })
     res.sendStatus(204)
-  })
+  }
+  api.put('/admin/templates/:id', edit)
   api.patch('/admin/templates/:id', async (req, res) => {
+    if (hasRange(req.body)) {
+      if ('is_active' in req.body) throw new HttpError(400, 'Hãy lưu đoạn nhạc và trạng thái riêng.')
+      return edit(req, res)
+    }
     if (typeof req.body?.is_active !== 'boolean') throw new HttpError(400, 'Trạng thái không hợp lệ.')
     const { id } = req.params
     const active = req.body.is_active
@@ -160,7 +236,7 @@ export function adminRoutes(api, store, json, sync) {
       if (sync) await sync(id, active)
       else await requireRow(store.pool, 'SELECT id FROM video_templates WHERE id=?', id)
       await rows(store.pool, 'UPDATE video_templates SET is_active=? WHERE id=?', [active, id])
-      store.templateRevision = randomUUID()
+      store.templatesChanged()
     })
     res.sendStatus(204)
   })

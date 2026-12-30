@@ -163,6 +163,24 @@ try {
     duration: 10,
   }
   const { id } = await admin('/admin/templates', 'POST', t, 201)
+  const editPath = '/admin/templates/' + id
+  const segment = { music_start: 1.25, music_end: 4.75 }
+  const card = async () => (await a('/templates')).weekly.items.find((item) => item.id === id)
+  assert.equal((await card()).music_start, 0)
+  assert.equal((await card()).music_end, null)
+  await client()(editPath, 'PATCH', segment, 401)
+  await a(editPath, 'PATCH', segment, 403)
+  for (const music_start of [-1, '2', true, 4.75, 10])
+    await admin(editPath, 'PATCH', { ...segment, music_start }, 400)
+  const revision = (await a('/templates')).revision
+  const update = a('/templates/revision?since=' + revision)
+  await admin(editPath, 'PUT', { ...t, ...segment }, 204)
+  assert.notEqual((await update).revision, revision)
+  assert.equal((await card()).music_start, 1.25)
+  assert.equal((await card()).music_end, 4.75)
+  await admin(editPath, 'PATCH', { music_end: null }, 204)
+  assert.equal((await card()).music_start, 1.25)
+  assert.equal((await card()).music_end, null)
   assert.ok((await a('/templates')).weekly.items.some((item) => item.id === id))
   await a('/favorites/' + id, 'PUT', undefined, 204)
   await admin('/admin/templates/' + id, 'PUT', { ...t, title: 'Cà phê ' + suffix }, 204)

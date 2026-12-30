@@ -59,6 +59,8 @@ function card(t) {
     preview: video ? preview : null,
     cover: video ? meta.cover || '/heart.svg' : preview || '/heart.svg',
     song: t.music_name || 'Âm thanh gốc',
+    music_start: t.music_start ?? 0,
+    music_end: t.music_end ?? null,
     unit: meta.unit || 'ảnh',
     seconds: t.duration,
     count: t.photo_count,

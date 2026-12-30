@@ -21,6 +21,12 @@ function fixture() {
       }
       if (sql.startsWith('SELECT id,title')) return [[state]]
       if (sql.startsWith('SELECT id FROM video_templates')) return [params[0] === state.id ? [state] : []]
+      if (sql.startsWith('UPDATE video_templates SET music_start=')) {
+        assert.equal(params[2], state.id)
+        state.music_start = params[0]
+        state.music_end = params[1]
+        return [{ affectedRows: 1 }]
+      }
       assert.equal(sql, 'UPDATE video_templates SET is_active=? WHERE id=?')
       assert.equal(params[1], state.id)
       state.is_active = params[0]
@@ -34,6 +40,22 @@ function fixture() {
     send: (req) => receiveVisibility(pool, publicKey, req),
   }
 }
+
+test('Đồng bộ mốc nhạc có chữ ký và từ chối sửa mốc, gửi lại hoặc đổi loại lệnh', async () => {
+  const { issue, send, state } = fixture()
+  const range = { music_start: 2.5, music_end: 5 }
+  const request = issue(state.id, range)
+  for (const active of [false, { ...range, music_start: 1 }, { ...range, music_end: 6 }])
+    await assert.rejects(send({ ...request, active }), { status: 403 })
+  await assert.rejects(send(issue(state.id, { ...range, music_end: 1 })), { status: 403 })
+  await send(request)
+  await assert.rejects(send(request), { status: 409 })
+  assert.equal(state.music_start, 2.5)
+  assert.equal(state.music_end, 5)
+  await send(issue(state.id, { music_start: 0, music_end: null }))
+  assert.equal(state.music_end, null)
+  assert.equal(state.is_active, true)
+})
 
 test('Ẩn và bật mẫu theo lệnh của máy quản trị, không áp dụng lại lệnh cũ', async () => {
   const { issue, send, state } = fixture()

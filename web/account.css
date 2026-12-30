@@ -77,6 +77,37 @@
   font-weight: 600;
   min-width: 0;
 }
+.music-range {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f9f7ff;
+  padding: 12px;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.music-range legend {
+  font-weight: 700;
+  padding: 0 5px;
+}
+.music-range > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.account-form .music-range input {
+  font-size: 16px;
+}
+.music-range small {
+  color: #665d7c;
+}
+.music-range [role='alert'] {
+  color: #ae183c;
+}
+.music-range button {
+  min-height: 44px;
+  justify-self: start;
+}
 .account-form input,
 .manage-tools label,
 .manage-buttons select {

@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react'
-import { Plus, Search, Clapperboard, MapPin, Users, ArrowLeft } from 'lucide-react'
+import React, { useState, useEffect, useRef } from 'react'
+import { Plus, Search, Clapperboard, MapPin, Users, ArrowLeft, Play, Square } from 'lucide-react'
+import { restart, useMusicRange } from './musicRange'
+import { rangeError } from '../shared/music-range'
 import { api, Modal } from './ui'
 import { send } from './Account'
 import { normalize } from '../shared/search'
@@ -29,6 +31,98 @@ const fields = {
     ['tiktok_url', 'Link TikTok review (tùy chọn)', 'url'],
   ],
 }
+function MusicRange({ item }) {
+  const player = useRef(null)
+  const [start, setStart] = useState(String(item.music_start ?? 0))
+  const [end, setEnd] = useState(String(item.music_end ?? ''))
+  const [playing, setPlaying] = useState(false)
+  const [error, setError] = useState('')
+  const [length, setLength] = useState(null)
+  const src = /^\/previews\/[\w-]+\.mp4$/.test(item.preview_url) ? item.preview_url : null
+  const from = Number(start)
+  const to = end === '' ? null : Number(end)
+  const invalid = rangeError(from, to) || (length && from >= length ? 'Mốc bắt đầu nằm ngoài video.' : '')
+  useMusicRange(player, !invalid && src, from, to, false)
+  function update(set, value) {
+    player.current?.pause()
+    setError('')
+    set(value)
+  }
+  function listen() {
+    if (playing) return player.current.pause()
+    setError('')
+    restart(player.current, from).catch((e) => {
+      if (e.name !== 'AbortError') setError('Không phát được bản nghe thử. Hãy kiểm tra tệp MP4.')
+    })
+  }
+  return (
+    <fieldset className="music-range">
+      <legend>Đoạn nhạc (giây)</legend>
+      <div>
+        <label>
+          Bắt đầu (giây)
+          <input
+            name="music_start"
+            type="number"
+            min="0"
+            step="any"
+            inputMode="decimal"
+            placeholder="0"
+            value={start}
+            onChange={(e) => update(setStart, e.target.value)}
+          />
+        </label>
+        <label>
+          Kết thúc (giây)
+          <input
+            name="music_end"
+            type="number"
+            min="0"
+            step="any"
+            inputMode="decimal"
+            placeholder="Hết video"
+            value={end}
+            onChange={(e) => update(setEnd, e.target.value)}
+          />
+        </label>
+      </div>
+      <small>
+        Để trống mốc kết thúc để phát đến hết video
+        {length ? ' (' + length.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' giây)' : ''}.
+      </small>
+      {src ? (
+        <>
+          <audio
+            ref={player}
+            src={src}
+            preload="metadata"
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onLoadedMetadata={(e) => setLength(e.currentTarget.duration)}
+            onError={() => setError('Không tải được âm thanh của mẫu này.')}
+          />
+          <button type="button" className="textbtn" onClick={listen} disabled={!!invalid}>
+            {playing ? (
+              <>
+                <Square size={16} />
+                Dừng nghe thử
+              </>
+            ) : (
+              <>
+                <Play size={16} />
+                Nghe thử đoạn nhạc
+              </>
+            )}
+          </button>
+        </>
+      ) : (
+        <small>Mẫu này chưa có bản nghe thử có tiếng.</small>
+      )}
+      {(invalid || error) && <small role="alert">{invalid || error}</small>}
+    </fieldset>
+  )
+}
+
 export default function Admin({ user, refresh, globalVisibility }) {
   const [tab, setTab] = useState('templates')
   const [list, setList] = useState([])
@@ -66,7 +160,14 @@ export default function Admin({ user, refresh, globalVisibility }) {
     setNotice('')
     try {
       await send(endpoint + (row.id ? '/' + encodeURIComponent(row.id) : ''), method, body)
-      if (tab === 'templates' && method === 'PATCH') {
+      if (tab === 'templates' && body.music_start !== undefined) {
+        setNotice(
+          'Đã lưu đoạn nhạc của “' +
+            row.title +
+            '”' +
+            (globalVisibility ? ' cho tất cả người dùng.' : ' trên máy này.')
+        )
+      } else if (tab === 'templates' && method === 'PATCH') {
         setNotice(
           (body.is_active ? 'Đã bật' : 'Đã ẩn') +
             ' “' +
@@ -87,6 +188,17 @@ export default function Admin({ user, refresh, globalVisibility }) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget))
     for (const [key, , type] of fields[tab]) if (type === 'number') values[key] = Number(values[key])
+    if (tab === 'templates' && editing.id) {
+      values.music_start = Number(values.music_start)
+      values.music_end = values.music_end === '' ? null : Number(values.music_end)
+      const error = rangeError(values.music_start, values.music_end)
+      if (error) return setError(error)
+      const audio = e.currentTarget.querySelector('audio')
+      if (audio && values.music_start >= audio.duration) return setError('Mốc bắt đầu nằm ngoài video.')
+      audio?.pause()
+      if (fields.templates.every(([k]) => values[k] === editing[k]))
+        return change(editing, 'PATCH', { music_start: values.music_start, music_end: values.music_end })
+    }
     change(editing, editing.id ? 'PUT' : 'POST', values)
   }
   const status = (t) =>
@@ -114,7 +226,7 @@ export default function Admin({ user, refresh, globalVisibility }) {
         <p className="manage-scope" role="status">
           {notice ||
             (globalVisibility
-              ? 'Ẩn hoặc bật mẫu sẽ áp dụng cho tất cả người dùng.'
+              ? 'Đoạn nhạc và trạng thái ẩn hiện áp dụng cho tất cả người dùng.'
               : 'Máy này chưa kết nối đồng bộ mẫu với website.')}
         </p>
       )}
@@ -271,6 +383,7 @@ export default function Admin({ user, refresh, globalVisibility }) {
           }}
         >
           <form className="account-form" onSubmit={submit}>
+            {tab === 'templates' && editing.id && <MusicRange item={editing} />}
             {fields[tab].map(([key, label, type]) => (
               <label key={key}>
                 {label}

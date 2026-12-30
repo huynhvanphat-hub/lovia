@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { appTarget, Modal, duration } from './ui'
 import { TikTokCard } from './TikTok'
+import { restart, useMusicRange } from './musicRange'
 import './capcut.css'
 
 function actionLabel(t) {
@@ -67,6 +68,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
   const video = useRef(null)
   const [notice, setNotice] = useState('')
   const src = t.preview
+  useMusicRange(video, visible && !suspended && !failed && src, t.music_start, t.music_end)
   const silent = !hasOriginal(t)
   useEffect(() => {
     const io = new IntersectionObserver(([entry]) => {
@@ -118,8 +120,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
       setAudible(t.id)
     })
     const el = video.current
-    if (el) el.currentTime = 0
-    el?.play().catch((error) => {
+    restart(el, t.music_start)?.catch((error) => {
       if (video.current !== el || el.muted || error.name === 'AbortError') return
       setAudible(null)
       setNotice('Chưa phát được âm thanh. Chạm để thử lại.')
@@ -142,7 +143,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
           poster={t.cover}
           autoPlay={!paused && !document.hidden}
           muted={!audible}
-          loop
+          loop={!t.music_start && t.music_end == null}
           playsInline
           preload={paused ? 'none' : 'auto'}
           onError={() => {
@@ -200,7 +201,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
               type="button"
               aria-label={(paused ? 'Phát thử ' : 'Tạm dừng ') + t.name}
               onClick={() => {
-                if (paused) video.current?.play().catch(() => setPaused(true))
+                if (paused) restart(video.current, t.music_start)?.catch(() => setPaused(true))
                 else {
                   video.current?.pause()
                   setPaused(true)
@@ -223,6 +224,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
 
 function FullPreview({ t, player, close }) {
   const [failed, setFailed] = useState(false)
+  useMusicRange(player, !failed && t.preview, t.music_start, t.music_end)
   useEffect(() => {
     const pause = () => {
       if (document.hidden) player.current?.pause()
@@ -278,7 +280,7 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
       setAudible(null)
       setSelected(t)
     })
-    player.current.play().catch(() => {
+    restart(player.current, t.music_start).catch(() => {
       /* Native controls remain available if playback is blocked. */
     })
   }
@@ -361,7 +363,13 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
           )
         })}
       </div>
-      {selected && <FullPreview t={selected} close={close} player={player} />}
+      {selected && (
+        <FullPreview
+          t={items.find((t) => t.id === selected.id) || selected}
+          close={close}
+          player={player}
+        />
+      )}
     </>
   )
 }

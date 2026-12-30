@@ -98,11 +98,33 @@ export function createApp({
       next()
     })
     authRoutes(api, data, smallJson, limit, env, sendOtp, verifyGoogle)
-    data.templateRevision = randomUUID()
+    const waiting = new Set()
+    data.templatesChanged = () => {
+      data.templateRevision = randomUUID()
+      for (const notify of waiting) notify()
+    }
+    data.templatesChanged()
     adminRoutes(api, data, smallJson, visibilitySync(api, data, env, root, smallJson, limit))
+    api.get('/templates/revision', (req, res) => {
+      res.set('Cache-Control', 'no-store')
+      const notify = () => {
+        waiting.delete(notify)
+        if (!res.destroyed && !res.headersSent) res.json({ revision: data.templateRevision })
+      }
+      if (req.query.since !== data.templateRevision) return notify()
+      // Wake open catalogues as soon as the SQL write has completed.
+      const timeout = setTimeout(notify, 18000)
+      const poll = data.checkOnline ? setInterval(data.checkOnline, 3000) : null
+      waiting.add(notify)
+      res.once('close', () => {
+        waiting.delete(notify)
+        clearTimeout(timeout)
+        clearInterval(poll)
+      })
+    })
   }
   api.get('/health', (req, res) => res.json({ ok: true }))
-  api.get('/templates/revision', (req, res) => res.json({ revision: data.templateRevision }))
+  if (!enabled) api.get('/templates/revision', (req, res) => res.json({}))
   api.get('/templates', async (req, res) => {
     const q = req.query.q ? input(req.query.q) : ''
     const category = req.query.category || ''
