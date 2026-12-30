@@ -194,8 +194,9 @@ async function main() {
         )
       : []
     const weekly = json('server/weekly.json', {}).items
-    const items = collect(weekly, links, db).filter((t) => !args.only || args.only === t.key)
-    if (!items.length) throw Error('Không tìm thấy mã mẫu.')
+    const selected = args.only && new Set(args.only.split(',').map((key) => key.trim()))
+    const items = collect(weekly, links, db).filter((t) => !selected || selected.has(t.key))
+    if (!items.length || (selected && items.length !== selected.size)) throw Error('Không tìm thấy mã mẫu.')
     const pending = [],
       failures = [],
       changes = []

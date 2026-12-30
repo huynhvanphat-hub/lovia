@@ -4,6 +4,7 @@ import { catalog, saveLink, weeklyInsert, publishWeek, syncPreviewUrls } from '.
 import { venues, insertPlace } from './venues.js'
 import { workshops } from '../workshops.js'
 import { edition } from '../capcut.js'
+import { importCapcutCollection } from './capcut-collection.js'
 
 // Import the moderation decision made before the two admin panels were distinguished.
 // Record it once so a later "Bật mẫu" on the website survives restarts and weekly updates.
@@ -104,6 +105,7 @@ export async function initialize(env, legacy) {
     if (!last.dt || last.dt < seed.date) await publishWeek(pool, seed)
     else await syncPreviewUrls(pool, seed.items)
     await importMusicNames(pool, seed)
+    await importCapcutCollection(pool)
     if (env.API_ONLY === 'true') await importTemplateVisibility(pool)
     return { pool, ...catalog(pool), ...venues(pool) }
   } catch (e) {
