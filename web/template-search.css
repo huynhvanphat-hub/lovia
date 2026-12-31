@@ -64,8 +64,7 @@
   margin: 36px auto 64px;
 }
 .contributions .line,
-.link-saved,
-.community-links li {
+.link-saved {
   flex-wrap: wrap;
   gap: 12px;
 }
@@ -100,29 +99,78 @@
   color: var(--ink);
   font-size: 16px;
 }
-.community-links {
-  list-style: none;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-}
-.community-links li {
+.contribution-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px 18px;
+  gap: 9px;
+  font-size: clamp(16px, 2vw, 19px);
+  letter-spacing: -0.035em;
+  margin: 28px 0 16px;
 }
-.community-links li + li {
-  border-top: 1px solid var(--line);
+.contribution-heading svg {
+  color: var(--violet);
+}
+.contribution-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  margin-left: 6px;
+}
+.community-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.community-links li {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 12px 18px;
+  align-content: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 4px 16px #39257808;
+}
+.community-cover {
+  grid-row: span 2;
+  align-self: center;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  overflow: hidden;
+  border-radius: 13px;
+  background:
+    url('/heart.svg') center / 43% auto no-repeat,
+    linear-gradient(145deg, #eee8ff, #dbcdff 58%, #fbe8f7);
+}
+.community-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .community-links strong {
+  align-self: end;
   overflow-wrap: anywhere;
   font-weight: 600;
 }
 .community-links li div {
   display: flex;
+  align-self: start;
   gap: 8px;
   flex-wrap: wrap;
+}
+@media (min-width: 601px) {
+  .community-links li:only-child {
+    grid-template-columns: 90px minmax(0, 1fr) auto;
+    padding-right: 20px;
+  }
+  .community-links li:only-child > * {
+    grid-row: 1;
+    align-self: center;
+  }
 }
 .community-links a,
 .link-saved a {
@@ -148,11 +196,14 @@
     font-size: 13px;
   }
   .community-links li {
-    padding: 14px;
-    gap: 8px;
+    grid-template-columns: 76px minmax(0, 1fr);
+    padding: 10px;
+    gap: 8px 12px;
   }
-  .community-links strong {
-    width: 100%;
+  .community-links li a {
+    gap: 5px;
+    padding: 0 9px;
+    font-size: 13px;
   }
   .share-template input {
     font-size: 16px;

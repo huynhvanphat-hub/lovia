@@ -7,6 +7,7 @@ import { adminRoutes } from './mysql/admin.js'
 import { visibilitySync } from './mysql/visibility.js'
 import { fileURLToPath } from 'node:url'
 import { keyword, capcutDestination } from './template-links.js'
+import { communityCovers } from './community-covers.js'
 import { assets } from './capcut.js'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -246,6 +247,18 @@ export function createApp({
       shared,
     })
   })
+  const updateCovers = communityCovers(data, request)
+  // Populate older contributions without holding up server startup.
+  ready.then(
+    () => updateCovers(),
+    () => {}
+  )
+  api.get('/template-covers/:file', async (req, res) => {
+    if (!/^[0-9a-f]{64}\.webp$/.test(req.params.file)) return res.sendStatus(404)
+    const image = await data.templateLinks.cover('/api/template-covers/' + req.params.file)
+    if (!image) return res.sendStatus(404)
+    res.type('image/webp').set('Cache-Control', 'public, max-age=86400').send(Buffer.from(image))
+  })
   api.get('/template-links', async (req, res) => {
     res.set('Cache-Control', 'no-store').json(await data.templateLinks.list())
   })
@@ -255,6 +268,7 @@ export function createApp({
       req.body?.url,
       req.body?.media_url
     )
+    await updateCovers(req.body.url)
     res.status(created ? 201 : 200).json({ created })
   })
   api.post(

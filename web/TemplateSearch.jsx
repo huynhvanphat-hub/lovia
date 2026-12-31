@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ArrowUpRight, Link2, LoaderCircle, Music2, Search, Check } from 'lucide-react'
+import { ArrowUpRight, Link2, LoaderCircle, Music2, Search, Check, GalleryVerticalEnd } from 'lucide-react'
 import { appTarget, api, CapIcon, Modal } from './ui'
 import { tiktokUrl } from '../shared/tiktok'
 import { normalize } from '../shared/search'
@@ -135,6 +135,10 @@ export function Community() {
           {notice}
         </p>
       )}
+      <h2 className="contribution-heading">
+        <GalleryVerticalEnd size={19} aria-hidden="true" />
+        {term ? 'Kết quả tìm kiếm' : 'Mẫu cộng đồng vừa chia sẻ'}
+      </h2>
       {error ? (
         <p role="alert">
           {error}{' '}
@@ -150,6 +154,20 @@ export function Community() {
         <ul className="community-links">
           {visible.map((t) => (
             <li key={t.url + ' ' + t.label}>
+              <span className="community-cover" aria-hidden="true">
+                {t.thumbnail_url && (
+                  <img
+                    key={t.thumbnail_url}
+                    src={t.thumbnail_url}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    onError={(event) => {
+                      event.currentTarget.hidden = true
+                    }}
+                  />
+                )}
+              </span>
               <strong>{t.label}</strong>
               <div>
                 <a href={t.url} target={appTarget} rel="noopener noreferrer nofollow ugc">

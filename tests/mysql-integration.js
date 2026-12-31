@@ -4,6 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
+import sharp from 'sharp'
 import { createApp } from '../server/app.js'
 import { createUser } from '../server/mysql/auth.js'
 import { connect, one } from '../server/mysql/connect.js'
@@ -36,7 +37,15 @@ const { app, ready, close } = createApp({
     assert.match(code, /^\d{6}$/)
     inbox.set(email, code)
   },
-  request: async () => {
+  request: async (url) => {
+    if (String(url).startsWith('https://vt.tiktok.com/Z'))
+      return new Response('<meta property="og:image" content="https://p16.tiktokcdn.com/qa.jpg">')
+    if (url === 'https://p16.tiktokcdn.com/qa.jpg') {
+      const bytes = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#742fff' } })
+        .jpeg()
+        .toBuffer()
+      return new Response(bytes, { headers: { 'content-type': 'image/jpeg' } })
+    }
     throw Error('Unexpected network')
   },
 })
@@ -214,8 +223,19 @@ try {
   await b('/template-links', 'POST', shared)
   assert.equal((await b('/template-search?q=bien+' + suffix)).shared.length, 1)
   const inStore = async () => (await b('/template-links')).filter((r) => r.url === shared.url)
+  const thumbnail = (await inStore())[0].thumbnail_url
+  assert.match(thumbnail, /^\/api\/template-covers\/[a-f0-9]{64}\.webp$/)
+  const photo = await fetch(new URL(thumbnail, base))
+  assert.equal(photo.headers.get('content-type'), 'image/webp')
+  assert.equal((await sharp(await photo.arrayBuffer()).metadata()).width, 40)
   assert.deepEqual(await inStore(), [
-    { source: 'TikTok', url: shared.url, media_url: shared.media_url, label: shared.query },
+    {
+      source: 'TikTok',
+      url: shared.url,
+      media_url: shared.media_url,
+      label: shared.query,
+      thumbnail_url: thumbnail,
+    },
   ])
   await b(
     '/template-links',
@@ -251,6 +271,7 @@ try {
   assert.equal(promoted.audio_url, shared.media_url)
   assert.equal(promoted.music_start, 30)
   assert.equal(promoted.music_end, 60)
+  assert.equal((await inStore())[0].thumbnail_url, thumbnail)
   assert.equal((await inStore()).length, 1)
   assert.equal((await b('/template-search?q=bien+' + suffix)).shared.length, 0)
   await admin('/admin/templates/' + queued.id, 'PATCH', { is_active: false }, 204)

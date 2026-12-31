@@ -80,6 +80,15 @@ CREATE TABLE IF NOT EXISTS template_keywords (
  FOREIGN KEY(template_id) REFERENCES video_templates(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS community_covers (
+ template_id VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ thumbnail_url VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin,
+ image MEDIUMBLOB,
+ checked_at BIGINT NOT NULL,
+ INDEX cover_path(thumbnail_url),
+ FOREIGN KEY(template_id) REFERENCES video_templates(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS login_sessions (
  token_hash CHAR(64) PRIMARY KEY,
  user_id BIGINT UNSIGNED NOT NULL,

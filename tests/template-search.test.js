@@ -5,10 +5,56 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { createApp } from '../server/app.js'
+import { fetchCover } from '../server/community-covers.js'
+import sharp from 'sharp'
 import { parseShare, capcutDestination } from '../server/template-links.js'
 import { edition } from '../server/capcut.js'
 
-test('Chỉ nhận URL mẫu hoặc video, bỏ theo dõi và không truy cập URL người dùng', async () => {
+async function testImage() {
+  const image = await sharp({ create: { width: 24, height: 36, channels: 3, background: '#9055ff' } })
+    .jpeg()
+    .toBuffer()
+  return new Response(image, { headers: { 'content-type': 'image/jpeg' } })
+}
+
+test('Link TikTok rút gọn dùng ảnh oEmbed của video, không gửi thông tin chia sẻ', async () => {
+  const calls = []
+  const picture = await fetchCover('https://vt.tiktok.com/Zxy1234/?track=1', async (url, options) => {
+    calls.push([url, options.redirect])
+    if (calls.length === 1)
+      return Response.redirect('https://www.tiktok.com/@lovia/video/1234567890123456789?token=1')
+    if (calls.length === 2) return Response.json({ thumbnail_url: 'https://p16.tiktokcdn.com/photo.jpg' })
+    return testImage()
+  })
+  assert.equal((await sharp(picture).metadata()).format, 'webp')
+  assert.deepEqual(calls, [
+    ['https://vt.tiktok.com/Zxy1234/', 'manual'],
+    [
+      'https://www.tiktok.com/oembed?url=https%3A%2F%2Fwww.tiktok.com%2F%40lovia%2Fvideo%2F1234567890123456789',
+      'manual',
+    ],
+    ['https://p16.tiktokcdn.com/photo.jpg', 'manual'],
+  ])
+})
+
+test('Bỏ qua ảnh bị lỗi và chặn chuyển hướng ra ngoài nền tảng hoặc CDN', async () => {
+  for (const response of [
+    Response.redirect('https://example.org/'),
+    new Response('<meta content="https://ibyteimg.com.example.org/fake.jpg" property="og:image">'),
+    new Response('<meta property="og:image" content="https://127.0.0.1/x">'),
+    new Response('Không có ảnh'),
+  ]) {
+    let calls = 0
+    const image = await fetchCover('https://www.capcut.com/tv2/Zsample123/', async () => {
+      calls++
+      return response
+    })
+    assert.equal(calls, 1)
+    assert.equal(image, null)
+  }
+})
+
+test('Chỉ nhận URL mẫu hoặc video và bỏ tham số theo dõi', async () => {
   const invalid = [
     'https://capcut.com.fake.net/t/foobar',
     'https://www.tiktok.com/search?q=abc',
@@ -43,7 +89,10 @@ test('Tìm nội bộ, dùng chung link, chống trùng và giữ dữ liệu sa
       env: {},
       request: async (url, opts) => {
         calls.push([url, opts.method])
-        return { status: 200 }
+        if (url === link)
+          return new Response('<meta property="og:image" content="https://p16.ibyteimg.com/art.jpg">')
+        if (url === 'https://p16.ibyteimg.com/art.jpg') return testImage()
+        return new Response('', { status: opts.method === 'HEAD' ? 200 : 404 })
       },
     })
     const server = app.listen(0, '127.0.0.1')
@@ -98,7 +147,12 @@ test('Tìm nội bộ, dùng chung link, chống trùng và giữ dữ liệu sa
     assert.equal((await save('Đoạn phim', tt, 'https://example.com/video.mp4.exe')).status, 400)
     assert.equal((await save('Đoạn phim', tt, 'https://example.com/video.MP4?q=1')).status, 201)
     assert.equal((await save('', 'https://vt.tiktok.com/abcd/')).status, 400)
-    assert.equal(calls.length, 0)
+    assert.deepEqual(calls.splice(0), [
+      [link, 'GET'],
+      ['https://p16.ibyteimg.com/art.jpg', 'GET'],
+      [parseShare(first.url).url, 'GET'],
+      [tt, 'GET'],
+    ])
     const response = await fetch(url + 'capcut-search?' + new URLSearchParams({ q: 'Tình Yêu' }), {
       redirect: 'manual',
     })
@@ -110,6 +164,13 @@ test('Tìm nội bộ, dùng chung link, chống trùng và giữ dữ liệu sa
     const list = await (await fetch(url + 'template-links')).json()
     assert.equal(list.length, 3)
     assert.equal(list[0].media_url, 'https://example.com/video.MP4?q=1')
+    assert.equal(list[0].thumbnail_url, null)
+    const path = list.find((row) => row.url === link).thumbnail_url
+    assert.match(path, /^\/api\/template-covers\/[a-f0-9]{64}\.webp$/)
+    const response = await fetch(new URL(path, url))
+    assert.equal(response.headers.get('content-type'), 'image/webp')
+    assert.equal((await sharp(await response.arrayBuffer()).metadata()).format, 'webp')
+    assert.equal(calls.length, 1)
     const matches = await search('xanh truc')
     assert.deepEqual(matches.shared, [{ label: 'Trúc Xanh 7396', url: link, source: 'CapCut' }])
   })

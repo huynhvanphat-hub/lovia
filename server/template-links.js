@@ -15,7 +15,7 @@ export function keyword(value) {
   return clean
 }
 
-// Parse only. Never dereference a submitted URL, even for short share links.
+// A submitted media link is only opened by the client.
 export function mediaLink(value) {
   if (value == null || (typeof value === 'string' && !value.trim())) return null
   const invalid = new HttpError(400, 'Hãy dùng link HTTPS công khai kết thúc bằng .mp4 hoặc .m4a.')
@@ -95,6 +95,9 @@ export async function capcutDestination(q, request = fetch) {
 }
 
 export function templateLinks(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS community_covers (
+    template_id TEXT PRIMARY KEY, thumbnail_url TEXT, image BLOB, checked_at INTEGER NOT NULL
+  )`)
   db.exec(
     'CREATE TABLE IF NOT EXISTS template_links (id INTEGER PRIMARY KEY, link_key TEXT NOT NULL, url TEXT NOT NULL, source TEXT NOT NULL, label TEXT NOT NULL, term TEXT NOT NULL, UNIQUE(link_key,term))'
   )
@@ -116,7 +119,28 @@ export function templateLinks(db) {
   )
   return {
     list() {
-      return db.prepare('SELECT url,source,label,media_url FROM template_links ORDER BY id DESC').all()
+      return db
+        .prepare(
+          `SELECT url,source,label,media_url,thumbnail_url FROM template_links
+        LEFT JOIN community_covers ON template_id=link_key ORDER BY id DESC`
+        )
+        .all()
+    },
+    missingCovers(value, cutoff) {
+      const key = value ? parseShare(value).key : null
+      return db
+        .prepare(
+          `SELECT link_key AS id,url FROM template_links
+        LEFT JOIN community_covers ON template_id=link_key WHERE thumbnail_url IS NULL
+        AND (checked_at IS NULL OR checked_at < ?) AND (? IS NULL OR link_key=?) GROUP BY link_key`
+        )
+        .all(cutoff, key, key)
+    },
+    setCover(id, path, image, time) {
+      db.prepare('INSERT OR REPLACE INTO community_covers VALUES(?,?,?,?)').run(id, path, image, time)
+    },
+    cover(path) {
+      return db.prepare('SELECT image FROM community_covers WHERE thumbnail_url=? LIMIT 1').get(path)?.image
     },
     save(label, value, media) {
       if (!/[\p{L}\p{N}]/u.test(label) || /https?:\/\//i.test(label))

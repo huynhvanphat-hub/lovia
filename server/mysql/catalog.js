@@ -186,9 +186,39 @@ export function catalog(pool) {
           pool,
           `SELECT COALESCE(k.label,IF(k.keyword=t.title_no_accent,t.title,k.keyword)) AS label,
           COALESCE(t.capcut_url,t.tiktok_url) AS url, IF(t.capcut_url IS NULL,'TikTok','CapCut') AS source,
-          k.media_url FROM template_keywords k JOIN video_templates t ON t.id=k.template_id
+          k.media_url, c.thumbnail_url FROM template_keywords k JOIN video_templates t ON t.id=k.template_id
+          LEFT JOIN community_covers c ON c.template_id=t.id
           WHERE t.is_active=1 ORDER BY k.submitted_at DESC,t.created_at DESC,k.template_id,k.keyword`
         )
+      },
+      missingCovers(value, cutoff) {
+        return rows(
+          pool,
+          `SELECT t.id,COALESCE(t.capcut_url,t.tiktok_url) AS url
+          FROM video_templates t LEFT JOIN community_covers c ON c.template_id=t.id
+          WHERE t.is_active=1 AND EXISTS (SELECT 1 FROM template_keywords k WHERE k.template_id=t.id)
+          AND c.thumbnail_url IS NULL AND (c.checked_at IS NULL OR c.checked_at < ?)
+          ${value ? 'AND t.id=?' : ''} ORDER BY t.created_at DESC`,
+          value ? [cutoff, templateId(parseShare(value))] : [cutoff]
+        )
+      },
+      setCover(id, path, image, time) {
+        return rows(
+          pool,
+          `INSERT INTO community_covers(template_id,thumbnail_url,image,checked_at)
+          VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE thumbnail_url=COALESCE(VALUES(thumbnail_url),thumbnail_url),
+          image=COALESCE(VALUES(image),image),checked_at=VALUES(checked_at)`,
+          [id, path, image, time]
+        )
+      },
+      async cover(path) {
+        const row = await one(
+          pool,
+          `SELECT c.image FROM community_covers c JOIN video_templates t
+          ON t.id=c.template_id WHERE c.thumbnail_url=? AND t.is_active=1 LIMIT 1`,
+          [path]
+        )
+        return row?.image
       },
       async search(q) {
         const accepts = mediaFilter(q)
