@@ -66,12 +66,12 @@ export function SaveLink({ query, close, saved }) {
           />
         </label>
         <small>
-          Mọi người có thể xem các link và từ khóa ngay trong Kho link chung. Chỉ chia sẻ link công khai.
-          Mẫu cần được duyệt trước khi lên trang chủ.
+          Mọi người có thể xem link và từ khóa ngay trong Góc đóng góp. Chỉ chia sẻ link công khai. Mẫu cần
+          được duyệt trước khi lên trang chủ.
         </small>
         {error && <div role="alert">{error}</div>}
         <button className="primary" disabled={busy || !label.trim() || !url.trim()}>
-          {busy ? <LoaderCircle className="spin" size={16} /> : <Link2 size={16} />}Lưu vào kho chung
+          {busy ? <LoaderCircle className="spin" size={16} /> : <Link2 size={16} />}Lưu vào Góc đóng góp
         </button>
       </form>
     </Modal>
@@ -108,14 +108,17 @@ export function Community() {
   const term = normalize(filter.trim())
   const visible = items?.filter((t) => normalize(t.label + ' ' + t.source).includes(term))
   return (
-    <section className="community">
+    <section className="contributions">
       <div className="line">
-        <h1>Kho link chung</h1>
+        <h1>Góc đóng góp</h1>
         <button className="primary" onClick={() => setAdding(true)}>
           <Link2 size={17} />
           Lưu link mẫu
         </button>
       </div>
+      <p className="contribution-note">
+        Cùng chia sẻ mẫu CapCut và TikTok hay. Mẫu được Admin duyệt sẽ xuất hiện trên trang chủ.
+      </p>
       <label className="community-filter">
         <Search size={18} />
         <input
@@ -123,7 +126,7 @@ export function Community() {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Tìm từ khóa, CapCut hoặc TikTok"
-          aria-label="Tìm trong kho link chung"
+          aria-label="Tìm trong Góc đóng góp"
         />
       </label>
       {notice && (
@@ -140,9 +143,9 @@ export function Community() {
           </button>
         </p>
       ) : !items ? (
-        <p role="status">Đang tải kho link…</p>
+        <p role="status">Đang tải danh sách đóng góp…</p>
       ) : !visible.length ? (
-        <p>{term ? 'Không tìm thấy link phù hợp.' : 'Kho chưa có link. Hãy lưu mẫu đầu tiên.'}</p>
+        <p>{term ? 'Không tìm thấy link phù hợp.' : 'Chưa có link nào. Hãy chia sẻ mẫu đầu tiên.'}</p>
       ) : (
         <ul className="community-links">
           {visible.map((t) => (
@@ -171,7 +174,7 @@ export function Community() {
             setAdding(false)
             setFilter('')
             setNotice(
-              created ? 'Đã lưu “' + label + '” vào kho chung.' : 'Link đã có trong kho cho từ khóa này.'
+              created ? 'Đã lưu “' + label + '” vào Góc đóng góp.' : 'Link đã được lưu với từ khóa này.'
             )
             refresh()
           }}
@@ -260,7 +263,7 @@ export function TemplateResults({ query, renderCards, add, notice }) {
           <Check size={17} />
           {notice}
           <a href="#community">
-            Xem kho link chung <ArrowUpRight size={15} />
+            Xem Góc đóng góp <ArrowUpRight size={15} />
           </a>
         </div>
       )}

@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { api, active, duration, Empty, Modal, SearchBox, Sort, Tabs } from './ui'
-import { Link2 } from 'lucide-react'
+import { Link2, UsersRound } from 'lucide-react'
 import { TemplateResults, SaveLink, Community } from './TemplateSearch'
 import { CapCards, filterWeek } from './CapCut'
 import SongPicker from './SongPicker'
@@ -61,17 +61,16 @@ const topics = {
 }
 const pages = {
   home: ['Mẫu video', Clapperboard],
-  community: ['Kho link chung', Link2],
   places: ['Địa điểm hẹn hò', MapPin],
   library: ['Thư viện', FolderHeart],
 }
 const go = (name) => {
   location.hash = name
 }
-const getPage = () =>
-  location.hash === '#admin' || Object.hasOwn(pages, location.hash.slice(1))
-    ? location.hash.slice(1)
-    : 'home'
+const getPage = () => {
+  const name = location.hash.slice(1)
+  return name === 'admin' || name === 'community' || Object.hasOwn(pages, name) ? name : 'home'
+}
 
 function Header({ page, create, showInfo, me, account }) {
   return (
@@ -201,6 +200,10 @@ function Discover({ categories, cardProps, weekly, showMusic, track, clearMusic,
         <div className="line">
           <h2>Mẫu CapCut và TikTok tiêu biểu</h2>
           <div className="template-tools">
+            <a className="contribution-link" href="#community">
+              <UsersRound size={17} />
+              Góc đóng góp
+            </a>
             <button className="save-template" onClick={() => setAdding(true)}>
               <Link2 size={17} />
               Lưu link mẫu
@@ -283,7 +286,7 @@ function Discover({ categories, cardProps, weekly, showMusic, track, clearMusic,
               setQuery(label)
               setCategory('fresh')
               setReceipt({
-                message: created ? 'Đã lưu link vào kho chung.' : 'Link đã có trong kho cho từ khóa này.',
+                message: created ? 'Đã lưu link vào Góc đóng góp.' : 'Link đã được lưu với từ khóa này.',
                 at: Date.now(),
               })
               setAdding(false)

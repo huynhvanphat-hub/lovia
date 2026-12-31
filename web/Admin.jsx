@@ -8,7 +8,7 @@ import { normalize } from '../shared/search'
 
 const tabs = {
   templates: ['Mẫu video', Clapperboard],
-  pending: ['Chờ duyệt (Kho link chung)', Inbox],
+  pending: ['Chờ duyệt (Góc đóng góp)', Inbox],
   places: ['Địa điểm', MapPin],
   users: ['Tài khoản', Users],
 }
@@ -268,7 +268,7 @@ export default function Admin({ user, refresh, globalVisibility }) {
       <h1>Quản trị Lovia</h1>
       {reviewing && (
         <p className="manage-scope" role="status">
-          {notice || 'Các link này đã có trong kho chung. Duyệt để đưa mẫu lên màn hình chính.'}
+          {notice || 'Các link này đã có trong Góc đóng góp. Duyệt để đưa mẫu lên màn hình chính.'}
         </p>
       )}
       {tab === 'templates' && (
