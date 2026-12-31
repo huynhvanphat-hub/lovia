@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Plus, Search, Clapperboard, MapPin, Users, ArrowLeft, Play, Square } from 'lucide-react'
+import { Plus, Search, Clapperboard, MapPin, Users, ArrowLeft, Play, Square, Inbox } from 'lucide-react'
 import { restart, useMusicRange } from './musicRange'
 import { rangeError } from '../shared/music-range'
 import { api, Modal } from './ui'
@@ -8,6 +8,7 @@ import { normalize } from '../shared/search'
 
 const tabs = {
   templates: ['Mẫu video', Clapperboard],
+  pending: ['Chờ duyệt (Kho link chung)', Inbox],
   places: ['Địa điểm', MapPin],
   users: ['Tài khoản', Users],
 }
@@ -15,7 +16,8 @@ const fields = {
   templates: [
     ['title', 'Tên mẫu'],
     ['url', 'Link mẫu CapCut hoặc TikTok', 'url'],
-    ['preview_url', 'Ảnh bìa HTTPS hoặc MP4 cục bộ'],
+    ['preview_url', 'Ảnh bìa hoặc video xem trước'],
+    ['media_url', 'Link bài hát hoặc video (.mp4 / .m4a) · Tùy chọn', 'url'],
     ['tags', 'Chủ đề, cách nhau bằng dấu phẩy'],
     ['music_name', 'Tên nhạc'],
     ['badge', 'Nhãn'],
@@ -31,17 +33,26 @@ const fields = {
     ['tiktok_url', 'Link TikTok review (tùy chọn)', 'url'],
   ],
 }
-function MusicRange({ item }) {
+function MusicRange({ item, file, preview }) {
   const player = useRef(null)
   const [start, setStart] = useState(String(item.music_start ?? 0))
   const [end, setEnd] = useState(String(item.music_end ?? ''))
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState('')
   const [length, setLength] = useState(null)
-  const src = /^\/previews\/[\w-]+\.mp4$/.test(item.preview_url) ? item.preview_url : null
+  const src =
+    file ||
+    item.audio_url ||
+    (/^(?:https:\/\/|\/previews\/).+\.mp4(?:[?#]|$)/i.test(preview) ? preview : null)
+  const source = src && /\.m4a(?:[?#]|$)/i.test(src) ? 'bài hát' : 'video'
+  useEffect(() => {
+    setLength(src && src === item.audio_url ? item.audio_duration : null)
+    setPlaying(false)
+    setError('')
+  }, [src, item.audio_url, item.audio_duration])
   const from = Number(start)
   const to = end === '' ? null : Number(end)
-  const invalid = rangeError(from, to) || (length && from >= length ? 'Mốc bắt đầu nằm ngoài video.' : '')
+  const invalid = rangeError(from, to, length, source)
   useMusicRange(player, !invalid && src, from, to, false)
   function update(set, value) {
     player.current?.pause()
@@ -52,7 +63,8 @@ function MusicRange({ item }) {
     if (playing) return player.current.pause()
     setError('')
     restart(player.current, from).catch((e) => {
-      if (e.name !== 'AbortError') setError('Không phát được bản nghe thử. Hãy kiểm tra tệp MP4.')
+      if (e.name !== 'AbortError')
+        setError('Không phát được bản nghe thử. Hãy kiểm tra tệp ' + source + '.')
     })
   }
   return (
@@ -80,22 +92,23 @@ function MusicRange({ item }) {
             min="0"
             step="any"
             inputMode="decimal"
-            placeholder="Hết video"
+            placeholder={'Hết ' + source}
             value={end}
             onChange={(e) => update(setEnd, e.target.value)}
           />
         </label>
       </div>
       <small>
-        Để trống mốc kết thúc để phát đến hết video
+        Để trống mốc kết thúc để phát đến hết {source}
         {length ? ' (' + length.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' giây)' : ''}.
       </small>
       {src ? (
         <>
           <audio
+            key={src}
             ref={player}
             src={src}
-            preload="metadata"
+            preload={src.startsWith('https://') ? 'none' : 'metadata'}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onLoadedMetadata={(e) => setLength(e.currentTarget.duration)}
@@ -131,12 +144,20 @@ export default function Admin({ user, refresh, globalVisibility }) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [draft, setDraft] = useState({})
+  const reviewing = tab === 'pending'
+  const inputs = reviewing ? fields.templates : fields[tab]
+  function edit(row) {
+    setEditing(row)
+    setDraft({ media_url: row.media_url || '', preview_url: row.preview_url || '' })
+    setError('')
+  }
   const [revision, reload] = useState(0)
   const endpoint = '/admin/' + tab
   useEffect(() => {
     const c = new AbortController()
     setBusy(true)
-    api(endpoint, { signal: c.signal })
+    api(endpoint, { signal: c.signal, cache: 'no-store' })
       .then((data) => {
         if (!c.signal.aborted) setList(data)
       })
@@ -150,7 +171,19 @@ export default function Admin({ user, refresh, globalVisibility }) {
   }, [endpoint, revision])
   const visible = list.filter((t) =>
     normalize(
-      [t.id, t.name, t.title, t.tags, t.email, t.address, t.category, t.music_name].join(' ')
+      [
+        t.id,
+        t.name,
+        t.title,
+        t.tags,
+        t.email,
+        t.address,
+        t.category,
+        t.music_name,
+        t.capcut_url,
+        t.tiktok_url,
+        t.submissions?.map((s) => s.label).join(' '),
+      ].join(' ')
     ).includes(normalize(filter))
   )
   async function change(row, method, body) {
@@ -159,8 +192,14 @@ export default function Admin({ user, refresh, globalVisibility }) {
     setError('')
     setNotice('')
     try {
-      await send(endpoint + (row.id ? '/' + encodeURIComponent(row.id) : ''), method, body)
-      if (tab === 'templates' && body.music_start !== undefined) {
+      await send(
+        endpoint + (row.id ? '/' + encodeURIComponent(row.id) : '') + (reviewing ? '/approve' : ''),
+        method,
+        body
+      )
+      if (reviewing) {
+        setNotice('Đã đăng “' + body.title + '” lên màn hình chính.')
+      } else if (tab === 'templates' && body.music_start !== undefined) {
         setNotice(
           'Đã lưu đoạn nhạc của “' +
             row.title +
@@ -187,16 +226,21 @@ export default function Admin({ user, refresh, globalVisibility }) {
   function submit(e) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget))
-    for (const [key, , type] of fields[tab]) if (type === 'number') values[key] = Number(values[key])
-    if (tab === 'templates' && editing.id) {
+    for (const [key, , type] of inputs) if (type === 'number') values[key] = Number(values[key])
+    if ((tab === 'templates' || reviewing) && editing.id) {
       values.music_start = Number(values.music_start)
       values.music_end = values.music_end === '' ? null : Number(values.music_end)
-      const error = rangeError(values.music_start, values.music_end)
-      if (error) return setError(error)
       const audio = e.currentTarget.querySelector('audio')
-      if (audio && values.music_start >= audio.duration) return setError('Mốc bắt đầu nằm ngoài video.')
+      const error = rangeError(
+        values.music_start,
+        values.music_end,
+        audio?.duration || (!values.media_url && editing.audio_duration),
+        /\.m4a(?:[?#]|$)/i.test(audio?.src) ? 'bài hát' : 'video'
+      )
+      if (error) return setError(error)
       audio?.pause()
-      if (fields.templates.every(([k]) => values[k] === editing[k]))
+      if (reviewing) return change(editing, 'POST', values)
+      if (fields.templates.every(([k]) => values[k] === (editing[k] ?? '')))
         return change(editing, 'PATCH', { music_start: values.music_start, music_end: values.music_end })
     }
     change(editing, editing.id ? 'PUT' : 'POST', values)
@@ -222,11 +266,16 @@ export default function Admin({ user, refresh, globalVisibility }) {
         Về trang chủ
       </a>
       <h1>Quản trị Lovia</h1>
+      {reviewing && (
+        <p className="manage-scope" role="status">
+          {notice || 'Các link này đã có trong kho chung. Duyệt để đưa mẫu lên màn hình chính.'}
+        </p>
+      )}
       {tab === 'templates' && (
         <p className="manage-scope" role="status">
           {notice ||
             (globalVisibility
-              ? 'Đoạn nhạc và trạng thái ẩn hiện áp dụng cho tất cả người dùng.'
+              ? 'Trạng thái ẩn hiện áp dụng cho mọi người dùng trên website.'
               : 'Máy này chưa kết nối đồng bộ mẫu với website.')}
         </p>
       )}
@@ -259,11 +308,16 @@ export default function Admin({ user, refresh, globalVisibility }) {
             placeholder={'Tìm ' + tabs[tab][0].toLowerCase()}
           />
         </label>
-        {tab !== 'users' && (
+        {reviewing && (
+          <button className="soft" disabled={busy} onClick={() => reload((n) => n + 1)}>
+            Tải lại
+          </button>
+        )}
+        {tab !== 'users' && !reviewing && (
           <button
             className="primary"
             onClick={() => {
-              setEditing({ badge: 'Mới' })
+              edit({ badge: 'Mới' })
               setError('')
             }}
           >
@@ -284,18 +338,54 @@ export default function Admin({ user, refresh, globalVisibility }) {
             <div>
               <strong>{t.name || t.title}</strong>
               <small>
-                {tab === 'templates'
-                  ? [t.music_name, t.tags, t.kind === 'shared' ? 'Link cộng đồng' : t.badge]
-                      .filter(Boolean)
-                      .join(' · ')
-                  : tab === 'places'
-                    ? t.address
-                    : t.email}
+                {reviewing
+                  ? (t.submissions || [])
+                      .map((s) => s.label)
+                      .filter((label) => label !== t.title)
+                      .join(' · ') || (t.capcut_url ? 'CapCut' : 'TikTok')
+                  : tab === 'templates'
+                    ? [t.music_name, t.tags, t.kind === 'shared' ? 'Link cộng đồng' : t.badge]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : tab === 'places'
+                      ? t.address
+                      : t.email}
               </small>
             </div>
-            <span className={t.is_active || t.status === 'approved' ? 'on' : ''}>{status(t)}</span>
+            <span className={!reviewing && (t.is_active || t.status === 'approved') ? 'on' : ''}>
+              {reviewing ? 'Chờ duyệt' : status(t)}
+            </span>
             <div className="manage-buttons">
-              {tab === 'templates' ? (
+              {reviewing ? (
+                <>
+                  <a
+                    href={t.capcut_url || t.tiktok_url}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow ugc"
+                  >
+                    Mở mẫu
+                  </a>
+                  {t.media_url && (
+                    <a href={t.media_url} target="_blank" rel="noopener noreferrer nofollow ugc">
+                      Tệp
+                    </a>
+                  )}
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      edit({
+                        ...t,
+                        url: t.capcut_url || t.tiktok_url,
+                        tags: t.tags || 'romantic',
+                        preview_url: t.preview_url || '/heart.svg',
+                        badge: t.badge || 'Mới',
+                      })
+                    }
+                  >
+                    Duyệt &amp; Sửa
+                  </button>
+                </>
+              ) : tab === 'templates' ? (
                 <>
                   <a href={t.capcut_url || t.tiktok_url} target="_blank" rel="noreferrer">
                     Mở
@@ -303,7 +393,7 @@ export default function Admin({ user, refresh, globalVisibility }) {
                   {!t.onlineOnly && (
                     <button
                       onClick={() => {
-                        setEditing({ ...t, url: t.capcut_url || t.tiktok_url })
+                        edit({ ...t, url: t.capcut_url || t.tiktok_url })
                         setError('')
                       }}
                     >
@@ -376,19 +466,53 @@ export default function Admin({ user, refresh, globalVisibility }) {
       </div>
       {editing && (
         <Modal
-          title={tab === 'places' ? 'Thêm địa điểm' : editing.id ? 'Sửa mẫu' : 'Thêm mẫu'}
+          title={
+            reviewing
+              ? 'Duyệt & Sửa'
+              : tab === 'places'
+                ? 'Thêm địa điểm'
+                : editing.id
+                  ? 'Sửa mẫu'
+                  : 'Thêm mẫu'
+          }
           close={() => {
             setEditing(null)
             setError('')
           }}
         >
           <form className="account-form" onSubmit={submit}>
-            {tab === 'templates' && editing.id && <MusicRange item={editing} />}
-            {fields[tab].map(([key, label, type]) => (
+            {(tab === 'templates' || reviewing) && editing.id && (
+              <MusicRange item={editing} file={draft.media_url} preview={draft.preview_url} />
+            )}
+            {reviewing && editing.submissions?.length > 1 && (
+              <div className="submitted-media">
+                {editing.submissions
+                  .filter((s) => s.media_url)
+                  .map((s) => (
+                    <a
+                      key={s.label}
+                      href={s.media_url}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow ugc"
+                    >
+                      Tệp của “{s.label}” ↗
+                    </a>
+                  ))}
+              </div>
+            )}
+            {inputs.map(([key, label, type]) => (
               <label key={key}>
                 {label}
                 <input
-                  required={key !== 'tiktok_url'}
+                  required={!['tiktok_url', 'media_url'].includes(key)}
+                  readOnly={reviewing && key === 'url'}
+                  onBlur={
+                    ['media_url', 'preview_url'].includes(key)
+                      ? (e) => {
+                          if (e.target.validity.valid) setDraft({ ...draft, [key]: e.target.value.trim() })
+                        }
+                      : undefined
+                  }
                   type={type || 'text'}
                   step={type === 'number' ? 'any' : undefined}
                   name={key}
@@ -409,7 +533,7 @@ export default function Admin({ user, refresh, globalVisibility }) {
               </p>
             )}
             <button className="primary" disabled={busy}>
-              Lưu thay đổi
+              {reviewing ? 'Duyệt & Public lên màn hình chính' : 'Lưu thay đổi'}
             </button>
           </form>
         </Modal>

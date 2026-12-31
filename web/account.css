@@ -202,6 +202,7 @@ header .user-btn {
   overflow-wrap: anywhere;
 }
 .manage-tabs {
+  flex-wrap: wrap;
   justify-content: start;
   border-bottom: 1px solid var(--line);
   gap: 26px;
@@ -266,6 +267,21 @@ header .user-btn {
 }
 .manage-buttons {
   justify-content: end;
+  flex-wrap: wrap;
+}
+.submitted-media {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  color: var(--violet);
+}
+.account-form input[readonly] {
+  color: var(--muted);
+  background: #faf9fd;
+}
+.manage-tabs button {
+  min-height: 44px;
 }
 .manage-buttons button,
 .manage-buttons a,
@@ -310,7 +326,9 @@ header .user-btn {
     max-width: 68px;
   }
   .manage-tabs {
-    gap: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+    gap: 4px;
     font-size: 13px;
   }
   .manage-tabs svg {

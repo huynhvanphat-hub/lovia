@@ -6,6 +6,43 @@ export function restart(media, start) {
   return media.play()
 }
 
+// Start both elements during the gesture so mobile browsers allow the audible play().
+export function restartPreview(video, audio, start) {
+  if (!video) return restart(audio, start)
+  if (!audio) return restart(video, start)
+  video.muted = true
+  return Promise.all([restart(video, 0), restart(audio, start)])
+}
+
+export function usePreviewRange(video, audio, item, src, audible) {
+  const { audio_url, music_start, music_end } = item
+  useMusicRange(video, !audio_url && src, music_start, music_end)
+  useMusicRange(audio, audible && src && audio_url, music_start, music_end)
+  useLayoutEffect(() => {
+    const picture = video.current
+    const track = audio.current
+    if (!src || !audio_url || !track || !audible) return
+    const pause = () => track.pause()
+    if (!picture) return pause
+    const resume = () => {
+      if (!document.hidden && !picture.paused && track.paused) track.play().catch(() => {})
+    }
+    const rate = () => {
+      track.playbackRate = picture.playbackRate
+    }
+    // Native controls must never mix the short MP4 soundtrack with the full song.
+    const mute = () => {
+      if (!picture.muted) picture.muted = true
+    }
+    const events = { pause, waiting: pause, playing: resume, ratechange: rate, volumechange: mute }
+    for (const [name, fn] of Object.entries(events)) picture.addEventListener(name, fn)
+    return () => {
+      pause()
+      for (const [name, fn] of Object.entries(events)) picture.removeEventListener(name, fn)
+    }
+  }, [video, audio, src, audio_url, audible])
+}
+
 // Use the media clock, including after buffering, a native seek or a speed change.
 export function useMusicRange(ref, src, start = 0, end = null, repeat = true) {
   useLayoutEffect(() => {

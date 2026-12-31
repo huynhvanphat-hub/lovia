@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react'
 import { ArrowUpRight, Link2, LoaderCircle, Music2, Search, Check } from 'lucide-react'
 import { appTarget, api, CapIcon, Modal } from './ui'
 import { tiktokUrl } from '../shared/tiktok'
+import { normalize } from '../shared/search'
 import './template-search.css'
 
 export function SaveLink({ query, close, saved }) {
   const [label, setLabel] = useState(query)
   const [url, setUrl] = useState('')
+  const [media, setMedia] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e) {
@@ -18,7 +20,7 @@ export function SaveLink({ query, close, saved }) {
       const result = await api('/template-links', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: label, url }),
+        body: JSON.stringify({ query: label, url, media_url: media.trim() || null }),
       })
       saved(label.trim(), result.created)
     } catch (err) {
@@ -33,6 +35,7 @@ export function SaveLink({ query, close, saved }) {
           Link CapCut hoặc TikTok
           <input
             type="url"
+            name="url"
             autoFocus
             required
             maxLength={2048}
@@ -51,9 +54,20 @@ export function SaveLink({ query, close, saved }) {
             onChange={(e) => setLabel(e.target.value)}
           />
         </label>
+        <label>
+          Link bài hát hoặc video (.mp4 / .m4a)
+          <input
+            name="media_url"
+            type="url"
+            maxLength={2048}
+            placeholder="Tùy chọn · https://…/video.mp4"
+            value={media}
+            onChange={(e) => setMedia(e.target.value)}
+          />
+        </label>
         <small>
-          Mọi người dùng chung máy chủ Lovia đều có thể tìm thấy link và từ khóa này. Chỉ chia sẻ mẫu công
-          khai.
+          Mọi người có thể xem các link và từ khóa ngay trong Kho link chung. Chỉ chia sẻ link công khai.
+          Mẫu cần được duyệt trước khi lên trang chủ.
         </small>
         {error && <div role="alert">{error}</div>}
         <button className="primary" disabled={busy || !label.trim() || !url.trim()}>
@@ -61,6 +75,109 @@ export function SaveLink({ query, close, saved }) {
         </button>
       </form>
     </Modal>
+  )
+}
+
+export function Community() {
+  const [items, setItems] = useState(null)
+  const [adding, setAdding] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
+  const refresh = () => setVersion((n) => n + 1)
+  useEffect(() => {
+    const controller = new AbortController()
+    setError('')
+    api('/template-links', { signal: controller.signal, cache: 'no-store' })
+      .then((rows) => {
+        if (!controller.signal.aborted) setItems(rows)
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message)
+      })
+    const focus = () => {
+      if (!document.hidden) refresh()
+    }
+    window.addEventListener('focus', focus)
+    return () => {
+      controller.abort()
+      window.removeEventListener('focus', focus)
+    }
+  }, [version])
+  const term = normalize(filter.trim())
+  const visible = items?.filter((t) => normalize(t.label + ' ' + t.source).includes(term))
+  return (
+    <section className="community">
+      <div className="line">
+        <h1>Kho link chung</h1>
+        <button className="primary" onClick={() => setAdding(true)}>
+          <Link2 size={17} />
+          Lưu link mẫu
+        </button>
+      </div>
+      <label className="community-filter">
+        <Search size={18} />
+        <input
+          type="search"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Tìm từ khóa, CapCut hoặc TikTok"
+          aria-label="Tìm trong kho link chung"
+        />
+      </label>
+      {notice && (
+        <p role="status" className="link-saved">
+          <Check size={16} />
+          {notice}
+        </p>
+      )}
+      {error ? (
+        <p role="alert">
+          {error}{' '}
+          <button className="soft" onClick={refresh}>
+            Thử lại
+          </button>
+        </p>
+      ) : !items ? (
+        <p role="status">Đang tải kho link…</p>
+      ) : !visible.length ? (
+        <p>{term ? 'Không tìm thấy link phù hợp.' : 'Kho chưa có link. Hãy lưu mẫu đầu tiên.'}</p>
+      ) : (
+        <ul className="community-links">
+          {visible.map((t) => (
+            <li key={t.url + ' ' + t.label}>
+              <strong>{t.label}</strong>
+              <div>
+                <a href={t.url} target={appTarget} rel="noopener noreferrer nofollow ugc">
+                  {t.source === 'CapCut' ? <CapIcon /> : <Music2 size={16} />} {t.source}
+                  <ArrowUpRight size={15} />
+                </a>
+                {t.media_url && (
+                  <a href={t.media_url} target={appTarget} rel="noopener noreferrer nofollow ugc">
+                    {/\.mp4(?:$|[?#])/i.test(t.media_url) ? 'MP4' : 'M4A'} <ArrowUpRight size={15} />
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <SaveLink
+          query={filter}
+          close={() => setAdding(false)}
+          saved={(label, created) => {
+            setAdding(false)
+            setFilter('')
+            setNotice(
+              created ? 'Đã lưu “' + label + '” vào kho chung.' : 'Link đã có trong kho cho từ khóa này.'
+            )
+            refresh()
+          }}
+        />
+      )}
+    </section>
   )
 }
 
@@ -142,6 +259,9 @@ export function TemplateResults({ query, renderCards, add, notice }) {
         <div className="link-saved" role="status">
           <Check size={17} />
           {notice}
+          <a href="#community">
+            Xem kho link chung <ArrowUpRight size={15} />
+          </a>
         </div>
       )}
       {shared.length > 0 && (

@@ -16,6 +16,31 @@ export function keyword(value) {
 }
 
 // Parse only. Never dereference a submitted URL, even for short share links.
+export function mediaLink(value) {
+  if (value == null || (typeof value === 'string' && !value.trim())) return null
+  const invalid = new HttpError(400, 'Hãy dùng link HTTPS công khai kết thúc bằng .mp4 hoặc .m4a.')
+  if (typeof value !== 'string' || value.length > 2048 || /[\s\\\u0000-\u001f]/.test(value.trim()))
+    throw invalid
+  let url
+  try {
+    url = new URL(value.trim())
+  } catch {
+    throw invalid
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !url.hostname.includes('.') ||
+    /(?:\.local(?:host)?|\.\d+)\.?$/i.test(url.hostname) ||
+    !/\.(mp4|m4a)$/i.test(url.pathname) ||
+    url.href.length > 2048
+  )
+    throw invalid
+  return url.href
+}
+
 export function parseShare(value) {
   const invalid = new HttpError(400, 'Hãy dán link HTTPS của một mẫu CapCut hoặc video TikTok.')
   if (typeof value !== 'string' || value.length > 2048 || /[\s\\]/.test(value.trim())) throw invalid
@@ -73,21 +98,41 @@ export function templateLinks(db) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS template_links (id INTEGER PRIMARY KEY, link_key TEXT NOT NULL, url TEXT NOT NULL, source TEXT NOT NULL, label TEXT NOT NULL, term TEXT NOT NULL, UNIQUE(link_key,term))'
   )
+  if (
+    !db
+      .prepare('PRAGMA table_info(template_links)')
+      .all()
+      .some((c) => c.name === 'media_url')
+  )
+    db.exec('ALTER TABLE template_links ADD COLUMN media_url TEXT')
   const write = db.prepare(
-    'INSERT OR IGNORE INTO template_links(link_key,url,source,label,term) VALUES(?,?,?,?,?)'
+    'INSERT OR IGNORE INTO template_links(link_key,url,source,label,term,media_url) VALUES(?,?,?,?,?,?)'
   )
   const list = db.prepare(
-    'SELECT link_key,url,source,label FROM template_links WHERE term LIKE ? ESCAPE char(92) ORDER BY id DESC'
+    'SELECT link_key,url,source,label,media_url FROM template_links WHERE term LIKE ? ESCAPE char(92) ORDER BY id DESC'
   )
   const catalog = db.prepare(
     'SELECT id,payload FROM capcut_templates ORDER BY edition DESC, position IS NULL, position'
   )
   return {
-    save(label, value) {
+    list() {
+      return db.prepare('SELECT url,source,label,media_url FROM template_links ORDER BY id DESC').all()
+    },
+    save(label, value, media) {
       if (!/[\p{L}\p{N}]/u.test(label) || /https?:\/\//i.test(label))
         throw new HttpError(400, 'Nhập chủ đề hoặc tên mẫu ở ô từ khóa.')
       const link = parseShare(value)
-      return write.run(link.key, link.url, link.source, label, normalize(label)).changes > 0
+      const term = normalize(label)
+      const file = mediaLink(media)
+      const created = write.run(link.key, link.url, link.source, label, term, file).changes > 0
+      if (
+        !created &&
+        file &&
+        db.prepare('SELECT media_url FROM template_links WHERE link_key=? AND term=?').get(link.key, term)
+          .media_url !== file
+      )
+        throw new HttpError(409, 'Từ khóa này đã lưu cùng mẫu. Hãy dùng từ khóa khác cho bản nhạc mới.')
+      return created
     },
     search(q) {
       const accepts = mediaFilter(q)
@@ -98,10 +143,11 @@ export function templateLinks(db) {
       const matches = (text) => (words.length ? words : terms).every((w) => normalize(text).includes(w))
       const found = new Map()
       const main = (words.length ? words : terms).reduce((a, b) => (a.length > b.length ? a : b))
-      for (const { link_key, url, source, label } of list.iterate(
+      for (const { link_key, url, source, label, media_url } of list.iterate(
         '%' + main.replace(/[\\%_]/g, '\\$&') + '%'
       )) {
-        if (!found.has(link_key) && matches(label)) found.set(link_key, { url, source, label })
+        if (!found.has(link_key) && matches(label))
+          found.set(link_key, { url, source, label, ...(media_url && { media_url }) })
       }
       const capcut = []
       for (const row of catalog.iterate()) {

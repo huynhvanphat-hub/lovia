@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS video_templates (
  capcut_url VARCHAR(2048),
  tiktok_url VARCHAR(2048),
  preview_url VARCHAR(2048),
+ media_url VARCHAR(2048),
  duration SMALLINT UNSIGNED,
  photo_count SMALLINT UNSIGNED,
  music_name VARCHAR(200),
@@ -72,6 +73,9 @@ CREATE TABLE IF NOT EXISTS video_templates (
 CREATE TABLE IF NOT EXISTS template_keywords (
  template_id VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
  keyword VARCHAR(100) NOT NULL,
+ label VARCHAR(100),
+ media_url VARCHAR(2048),
+ submitted_at TIMESTAMP(3) NULL,
  PRIMARY KEY(template_id,keyword),
  FOREIGN KEY(template_id) REFERENCES video_templates(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

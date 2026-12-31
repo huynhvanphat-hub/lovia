@@ -50,6 +50,17 @@ export function previewSound(folder = directory) {
     describe(items) {
       const previews = publishedPreviews(folder)
       return items.map(({ playback, listenId, ...item }) => {
+        // Only the media explicitly approved on an official card may play here.
+        if (item.media_url || item.preview?.startsWith('https://')) {
+          const movie = /\.mp4(?:$|[?#])/i.test(item.media_url)
+          const preview = movie ? item.media_url : item.preview
+          return {
+            ...item,
+            preview,
+            audio_url: movie ? null : item.media_url,
+            playback: { url: preview, track: null },
+          }
+        }
         const url = previews.get(item.url)
         if (url) return { ...item, preview: url, playback: { url, track: null } }
         if (legacyMix(item.preview) || /^\/previews\/(?:cc|tt|short)_/.test(item.preview))

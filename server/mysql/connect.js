@@ -168,16 +168,20 @@ export async function schema(pool) {
 
   const columns = await rows(
     pool,
-    `SELECT COLUMN_NAME AS field_name FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='video_templates' AND COLUMN_NAME IN ('music_start','music_end')`
+    `SELECT TABLE_NAME AS table_name, COLUMN_NAME AS field_name FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('video_templates','template_keywords')`
   )
-  for (const [field, fallback] of [
-    ['music_start', '0'],
-    ['music_end', 'NULL'],
+  for (const [table, field, definition] of [
+    ['video_templates', 'music_start', 'DOUBLE NULL DEFAULT 0'],
+    ['video_templates', 'music_end', 'DOUBLE NULL DEFAULT NULL'],
+    ['video_templates', 'media_url', 'VARCHAR(2048) NULL'],
+    ['template_keywords', 'label', 'VARCHAR(100) NULL'],
+    ['template_keywords', 'media_url', 'VARCHAR(2048) NULL'],
+    ['template_keywords', 'submitted_at', 'TIMESTAMP(3) NULL'],
   ]) {
-    if (!columns.some((row) => row.field_name === field)) {
+    if (!columns.some((row) => row.table_name === table && row.field_name === field)) {
       try {
-        await pool.query(`ALTER TABLE video_templates ADD COLUMN ${field} DOUBLE NULL DEFAULT ${fallback}`)
+        await pool.query(`ALTER TABLE ${table} ADD COLUMN ${field} ${definition}`)
       } catch (e) {
         if (e.code !== 'ER_DUP_FIELDNAME') throw e
       }

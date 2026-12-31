@@ -246,8 +246,15 @@ export function createApp({
       shared,
     })
   })
+  api.get('/template-links', async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await data.templateLinks.list())
+  })
   api.post('/template-links', limit(12), smallJson, async (req, res) => {
-    const created = await data.templateLinks.save(keyword(req.body?.query), req.body?.url)
+    const created = await data.templateLinks.save(
+      keyword(req.body?.query),
+      req.body?.url,
+      req.body?.media_url
+    )
     res.status(created ? 201 : 200).json({ created })
   })
   api.post(

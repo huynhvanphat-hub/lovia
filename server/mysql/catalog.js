@@ -2,16 +2,15 @@ import { createHash } from 'node:crypto'
 import { legacyMix, silentPreview, publishedPreviews } from '../preview-sound.js'
 import { normalize } from '../../shared/search.js'
 import { categories, mediaFilter, topicKeywords } from '../catalog.js'
-import { parseShare } from '../template-links.js'
+import { mediaLink, parseShare } from '../template-links.js'
 import { HttpError } from '../places.js'
 import { one, rows, transaction } from './connect.js'
 
 export const digest = (s) => createHash('sha256').update(s).digest('hex')
 export const templateId = (link) => (/^cc_\d+$/.test(link.key) ? link.key : 'link_' + digest(link.key))
 // Migrate existing weekly rows without replacing an administrator's custom preview.
-export async function syncPreviewUrls(pool, items) {
+export async function syncPreviewUrls(pool, items, previews = publishedPreviews()) {
   if (!items.length) return
-  const previews = publishedPreviews()
   const byId = new Map(items.map((t) => [t.id, t]))
   const candidates = await rows(
     pool,
@@ -57,6 +56,7 @@ function card(t) {
     platform: t.capcut_url ? 'CapCut' : 'TikTok',
     badge: t.badge,
     preview: video ? preview : null,
+    media_url: t.kind === 'admin' ? t.media_url : null,
     cover: video ? meta.cover || '/heart.svg' : preview || '/heart.svg',
     song: t.music_name || 'Âm thanh gốc',
     music_start: t.music_start ?? 0,
@@ -106,32 +106,42 @@ export async function publishWeek(pool, week) {
     for (const [i, t] of week.items.entries()) await weeklyInsert(c, t, week.date, i)
   })
 }
-export async function saveLink(c, label, value) {
+export async function saveLink(c, label, value, media) {
   if (!/[\p{L}\p{N}]/u.test(label) || /https?:\/\//i.test(label))
     throw new HttpError(400, 'Hãy dùng tên hoặc chủ đề của mẫu.')
   const link = parseShare(value),
     id = templateId(link)
+  const file = mediaLink(media)
   await rows(
     c,
-    `INSERT INTO video_templates(id,title,title_no_accent,capcut_url,tiktok_url,kind) VALUES(?,?,?,?,?,'shared') ON DUPLICATE KEY UPDATE id=id`,
+    `INSERT INTO video_templates(id,title,title_no_accent,capcut_url,tiktok_url,media_url,kind) VALUES(?,?,?,?,?,?,'shared') ON DUPLICATE KEY UPDATE id=id`,
     [
       id,
       label,
       normalize(label),
       link.source === 'CapCut' ? link.url : null,
       link.source === 'TikTok' ? link.url : null,
+      file,
     ]
   )
   if (!(await one(c, 'SELECT is_active FROM video_templates WHERE id=?', [id])).is_active)
     throw new HttpError(409, 'Mẫu đã được quản trị viên ẩn.')
-  return (
-    (
-      await rows(c, 'INSERT IGNORE INTO template_keywords(template_id,keyword) VALUES(?,?)', [
-        id,
-        normalize(label),
-      ])
-    ).affectedRows > 0
+  const term = normalize(label)
+  const created = await rows(
+    c,
+    'INSERT IGNORE INTO template_keywords(template_id,keyword,label,media_url,submitted_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP(3))',
+    [id, term, label, file]
   )
+  if (!created.affectedRows && file) {
+    const prior = await one(
+      c,
+      'SELECT media_url FROM template_keywords WHERE template_id=? AND keyword=?',
+      [id, term]
+    )
+    if (prior?.media_url !== file)
+      throw new HttpError(409, 'Từ khóa này đã lưu cùng mẫu. Hãy dùng từ khóa khác cho bản nhạc mới.')
+  }
+  return created.affectedRows > 0
 }
 export function catalog(pool) {
   const publicItems = "is_active=1 AND kind<>'shared'"
@@ -170,7 +180,16 @@ export function catalog(pool) {
       },
     },
     templateLinks: {
-      save: (label, value) => transaction(pool, (c) => saveLink(c, label, value)),
+      save: (label, value, media) => transaction(pool, (c) => saveLink(c, label, value, media)),
+      async list() {
+        return rows(
+          pool,
+          `SELECT COALESCE(k.label,IF(k.keyword=t.title_no_accent,t.title,k.keyword)) AS label,
+          COALESCE(t.capcut_url,t.tiktok_url) AS url, IF(t.capcut_url IS NULL,'TikTok','CapCut') AS source,
+          k.media_url FROM template_keywords k JOIN video_templates t ON t.id=k.template_id
+          WHERE t.is_active=1 ORDER BY k.submitted_at DESC,t.created_at DESC,k.template_id,k.keyword`
+        )
+      },
       async search(q) {
         const accepts = mediaFilter(q)
         const terms = normalize(q).split(/\s+/)

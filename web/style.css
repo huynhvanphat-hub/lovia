@@ -874,6 +874,51 @@ footer.container {
       72% center;
   }
 }
+@media (max-width: 1180px) {
+  .topbar nav {
+    margin: 0;
+    gap: 16px;
+  }
+  .topbar nav a {
+    font-size: 13px;
+    gap: 5px;
+  }
+}
+@media (min-width: 791px) and (max-width: 1030px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 12px;
+    gap: 10px;
+  }
+  .topbar nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-around;
+    height: 46px;
+  }
+}
+@media (max-width: 790px) {
+  .topbar nav {
+    justify-content: space-between;
+    gap: 4px;
+  }
+}
+@media (max-width: 610px) {
+  .topbar nav {
+    height: 60px;
+    gap: 0;
+  }
+  .topbar nav a {
+    font-size: clamp(10px, 2.85vw, 13px);
+    flex-direction: column;
+    gap: 3px;
+    min-width: 15%;
+  }
+  .topbar nav svg {
+    width: 18px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

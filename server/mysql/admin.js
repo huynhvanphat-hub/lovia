@@ -1,7 +1,7 @@
 import { legacyMix } from '../preview-sound.js'
 import { normalize } from '../../shared/search.js'
 import { HttpError, input } from '../places.js'
-import { parseShare } from '../template-links.js'
+import { mediaLink, parseShare } from '../template-links.js'
 import { savedPlace } from '../map-links.js'
 import { loggedIn, admin, httpsImage } from './auth.js'
 import { rows, one, transaction } from './connect.js'
@@ -26,9 +26,11 @@ const requireRow = async (c, sql, id) => {
 function media(value) {
   const path = input(value, 2048)
   if (legacyMix(path)) throw new HttpError(400, 'Hãy chọn video gốc của mẫu.')
+  if (path === '/heart.svg') return path
   if (/^\/(?:covers|previews|capcut)\/[\w-]+\.(?:webp|jpg|jpeg|png|mp4)$/i.test(path)) return path
   const url = httpsImage(path)
-  if (/\.(mp4|mov|webm)(?:$|[?#])/i.test(url))
+  if (/\.mp4(?:$|[?#])/i.test(url)) return mediaLink(url)
+  if (/\.(mov|webm|m4a)(?:$|[?#])/i.test(url))
     throw new HttpError(400, 'Hãy dùng MP4 đã lưu trong /capcut/ hoặc /previews/.')
   return url
 }
@@ -55,6 +57,7 @@ function template(data) {
     data.photo_count,
     input(data.music_name, 200),
     input(data.badge, 32),
+    mediaLink(data.media_url),
   ]
   return { id: templateId(link), values }
 }
@@ -67,11 +70,12 @@ export function adminRoutes(api, store, json, sync) {
     pending = result.catch(() => {})
     return result
   }
-  const templates =
-    "SELECT id,title,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,music_start,music_end,badge,is_active,kind FROM video_templates ORDER BY kind='admin' DESC,created_at DESC,sort_order"
+  const columns =
+    'id,title,tags,capcut_url,tiktok_url,preview_url,media_url,duration,photo_count,music_name,music_start,music_end,badge,is_active,kind'
+  const templates = `SELECT ${columns} FROM video_templates WHERE kind<>'shared' ORDER BY kind='admin' DESC,created_at DESC,sort_order`
   async function pullTemplates() {
     const { items } = await sync()
-    const online = new Map(items.map((t) => [t.id, t]))
+    const online = new Map(items.filter((t) => t.kind !== 'shared').map((t) => [t.id, t]))
     const local = await rows(store.pool, templates)
     let changed = false
     await transaction(store.pool, async (c) => {
@@ -132,6 +136,26 @@ export function adminRoutes(api, store, json, sync) {
     })
   }
   api.use(router, loggedIn, admin, json)
+  api.get('/admin/pending', async (req, res) => {
+    const list = await rows(
+      store.pool,
+      `SELECT ${columns} FROM video_templates WHERE kind='shared' AND is_active=1 ORDER BY created_at DESC,id`
+    )
+    const submissions = await rows(
+      store.pool,
+      `SELECT k.template_id,COALESCE(k.label,k.keyword) AS label,k.media_url
+      FROM template_keywords k JOIN video_templates t ON k.template_id=t.id
+      WHERE t.kind='shared' AND t.is_active=1 ORDER BY k.submitted_at DESC,k.keyword`
+    )
+    const byId = new Map(list.map((t) => [t.id, t]))
+    for (const { template_id, ...entry } of submissions) {
+      const t = byId.get(template_id)
+      if (!t) continue
+      ;(t.submissions ??= []).push(entry)
+      t.media_url ??= entry.media_url
+    }
+    res.set('Cache-Control', 'no-store').json(list)
+  })
   api.get('/admin/:type', async (req, res) => {
     const query = {
       users:
@@ -141,10 +165,7 @@ export function adminRoutes(api, store, json, sync) {
       templates,
     }
     if (!Object.hasOwn(query, req.params.type)) throw new HttpError(404, 'Danh sách không hợp lệ.')
-    if (sync && req.params.type === 'templates') {
-      const list = await ordered(pullTemplates)
-      return res.json(list)
-    }
+    if (sync && req.params.type === 'templates') return res.json(await ordered(pullTemplates))
     res.json(await rows(store.pool, query[req.params.type]))
   })
   api.patch('/admin/users/:id', async (req, res) => {
@@ -175,8 +196,8 @@ export function adminRoutes(api, store, json, sync) {
     try {
       await rows(
         store.pool,
-        `INSERT INTO video_templates(id,title,title_no_accent,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,music_start,music_end,edited)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
+        `INSERT INTO video_templates(id,title,title_no_accent,tags,capcut_url,tiktok_url,preview_url,duration,photo_count,music_name,badge,media_url,music_start,music_end,edited)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
         [id, ...values, range.music_start, range.music_end]
       )
     } catch (e) {
@@ -185,6 +206,25 @@ export function adminRoutes(api, store, json, sync) {
     }
     store.templatesChanged()
     res.status(201).json({ id })
+  })
+  const templateFields =
+    "title=?,title_no_accent=?,tags=?,capcut_url=?,tiktok_url=?,preview_url=?,duration=?,photo_count=?,music_name=?,badge=?,media_url=?,edited=1,kind='admin',"
+  api.post('/admin/pending/:id/approve', async (req, res) => {
+    const { id, values } = template(req.body || {})
+    if (id !== req.params.id) throw new HttpError(400, 'Link không khớp với mẫu chờ duyệt.')
+    const range = musicRange(req.body)
+    await ordered(async () => {
+      const result = await rows(
+        store.pool,
+        `UPDATE video_templates SET ${templateFields}music_start=?,music_end=?,sort_order=NULL
+         WHERE id=? AND kind='shared' AND is_active=1 AND capcut_url <=> ? AND tiktok_url <=> ?`,
+        [...values, range.music_start, range.music_end, id, values[3], values[4]]
+      )
+      if (result.affectedRows !== 1)
+        throw new HttpError(409, 'Link đã được xử lý hoặc thay đổi. Hãy tải lại danh sách.')
+      store.templatesChanged()
+    })
+    res.sendStatus(204)
   })
   async function edit(req, res) {
     const { id } = req.params
@@ -196,7 +236,7 @@ export function adminRoutes(api, store, json, sync) {
     await ordered(async () => {
       const current = await requireRow(
         store.pool,
-        'SELECT music_start,music_end FROM video_templates WHERE id=?',
+        "SELECT music_start,music_end,capcut_url,tiktok_url,media_url FROM video_templates WHERE id=? AND kind<>'shared'",
         id
       )
       const range = musicRange(data, current)
@@ -210,9 +250,8 @@ export function adminRoutes(api, store, json, sync) {
       )
         throw new HttpError(409, 'Đã có mẫu dùng link này.')
       if (sync && hasRange(data)) await sync(id, range)
-      const fields = full
-        ? "title=?,title_no_accent=?,tags=?,capcut_url=?,tiktok_url=?,preview_url=?,duration=?,photo_count=?,music_name=?,badge=?,edited=1,kind='admin',"
-        : ''
+      if (full && !Object.hasOwn(data, 'media_url')) values[10] = current.media_url
+      const fields = full ? templateFields : ''
       await rows(store.pool, `UPDATE video_templates SET ${fields}music_start=?,music_end=? WHERE id=?`, [
         ...(values || []),
         range.music_start,

@@ -203,10 +203,59 @@ try {
     await importTemplateVisibility(db)
     assert.equal(await visible(), true)
   }
-  const shared = { query: 'biển ' + suffix, url: 'https://vt.tiktok.com/Z' + suffix + '/' }
+  const shared = {
+    query: 'biển ' + suffix,
+    url: 'https://vt.tiktok.com/Z' + suffix + '/',
+    media_url: 'https://media.example.com/demo.m4a?rev=1',
+  }
+  await a('/template-links', 'POST', { ...shared, media_url: 'javascript:alert(1)' }, 400)
+  await a('/template-links', 'POST', { ...shared, media_url: 'https://media.example.com/file.html' }, 400)
   await a('/template-links', 'POST', shared, 201)
   await b('/template-links', 'POST', shared)
   assert.equal((await b('/template-search?q=bien+' + suffix)).shared.length, 1)
+  const inStore = async () => (await b('/template-links')).filter((r) => r.url === shared.url)
+  assert.deepEqual(await inStore(), [
+    { source: 'TikTok', url: shared.url, media_url: shared.media_url, label: shared.query },
+  ])
+  await b(
+    '/template-links',
+    'POST',
+    { ...shared, media_url: 'https://media.example.com/different.mp4' },
+    409
+  )
+  await b('/admin/pending', 'GET', undefined, 403)
+  const queued = (await admin('/admin/pending')).find((r) => r.tiktok_url === shared.url)
+  assert.equal(queued.media_url, shared.media_url)
+  assert(!(await admin('/admin/templates')).some((r) => r.id === queued.id))
+  const official = async () => (await b('/templates')).weekly.items.find((r) => r.id === queued.id)
+  assert.equal(await official(), undefined)
+  const approval = '/admin/pending/' + queued.id + '/approve'
+  const draft = {
+    ...t,
+    url: shared.url,
+    title: 'Mẫu biển ' + suffix,
+    media_url: shared.media_url,
+    music_start: 30,
+    music_end: 60,
+  }
+  await client()(approval, 'POST', draft, 401)
+  await b(approval, 'POST', draft, 403)
+  await admin(approval, 'POST', { ...draft, music_end: 20 }, 400)
+  await admin(approval, 'POST', { ...draft, url: t.url }, 400)
+  assert.equal(await official(), undefined)
+  await admin(approval, 'POST', draft, 204)
+  await admin(approval, 'POST', draft, 409)
+  assert(!(await admin('/admin/pending')).some((r) => r.id === queued.id))
+  const promoted = await official()
+  assert.equal(promoted.name, draft.title)
+  assert.equal(promoted.audio_url, shared.media_url)
+  assert.equal(promoted.music_start, 30)
+  assert.equal(promoted.music_end, 60)
+  assert.equal((await inStore()).length, 1)
+  assert.equal((await b('/template-search?q=bien+' + suffix)).shared.length, 0)
+  await admin('/admin/templates/' + queued.id, 'PATCH', { is_active: false }, 204)
+  assert.equal((await inStore()).length, 0)
+  assert.equal(await official(), undefined)
   console.log('weekly publish, admin CRUD and user-submitted links OK')
   const p = {
     name: 'Quán Gió ' + suffix,

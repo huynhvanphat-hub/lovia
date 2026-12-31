@@ -52,11 +52,11 @@ test('Tìm nội bộ, dùng chung link, chống trùng và giữ dữ liệu sa
       const url = 'http://127.0.0.1:' + server.address().port + '/api/'
       const search = async (q) =>
         (await fetch(url + 'template-search?' + new URLSearchParams({ q }))).json()
-      const save = (query, link) =>
+      const save = (query, link, media_url) =>
         fetch(url + 'template-links', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, url: link }),
+          body: JSON.stringify({ query, url: link, media_url }),
         })
       await fn({ search, save, url })
     } finally {
@@ -94,6 +94,9 @@ test('Tìm nội bộ, dùng chung link, chống trùng và giữ dữ liệu sa
     assert.equal(alias.capcut[0].id, first.id)
     assert.equal(alias.shared.length, 0)
     assert.equal((await save('spam', 'https://test.invalid')).status, 400)
+    const tt = 'https://vt.tiktok.com/Zclip123/'
+    assert.equal((await save('Đoạn phim', tt, 'https://example.com/video.mp4.exe')).status, 400)
+    assert.equal((await save('Đoạn phim', tt, 'https://example.com/video.MP4?q=1')).status, 201)
     assert.equal((await save('', 'https://vt.tiktok.com/abcd/')).status, 400)
     assert.equal(calls.length, 0)
     const response = await fetch(url + 'capcut-search?' + new URLSearchParams({ q: 'Tình Yêu' }), {
@@ -103,7 +106,10 @@ test('Tìm nội bộ, dùng chung link, chống trùng và giữ dữ liệu sa
     assert.equal(topic.searchParams.get('q'), 'Tình Yêu')
     assert.deepEqual(calls, [['https://www.capcut.com/vi-vn/explore/tinh-yeu', 'HEAD']])
   })
-  await run(async ({ search }) => {
+  await run(async ({ search, url }) => {
+    const list = await (await fetch(url + 'template-links')).json()
+    assert.equal(list.length, 3)
+    assert.equal(list[0].media_url, 'https://example.com/video.MP4?q=1')
     const matches = await search('xanh truc')
     assert.deepEqual(matches.shared, [{ label: 'Trúc Xanh 7396', url: link, source: 'CapCut' }])
   })

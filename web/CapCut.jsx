@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { appTarget, Modal, duration } from './ui'
 import { TikTokCard } from './TikTok'
-import { restart, useMusicRange } from './musicRange'
+import { restartPreview, usePreviewRange } from './musicRange'
 import './capcut.css'
 
 function actionLabel(t) {
@@ -52,6 +52,7 @@ function stayOnCard(e) {
 
 const missingSound = 'Mẫu này chưa có âm thanh gốc.'
 function hasOriginal(t) {
+  if (t.audio_url || (t.playback?.url === t.preview && /^https:\/\//.test(t.preview))) return true
   return (
     !!t.preview &&
     t.playback?.url === t.preview &&
@@ -66,9 +67,10 @@ function Preview({ t, open, suspended, audible, setAudible }) {
   const [failed, setFailed] = useState(false)
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const video = useRef(null)
+  const track = useRef(null)
   const [notice, setNotice] = useState('')
   const src = t.preview
-  useMusicRange(video, visible && !suspended && !failed && src, t.music_start, t.music_end)
+  usePreviewRange(video, track, t, visible && !suspended && !failed && (src || t.audio_url), audible)
   const silent = !hasOriginal(t)
   useEffect(() => {
     const io = new IntersectionObserver(([entry]) => {
@@ -110,7 +112,7 @@ function Preview({ t, open, suspended, audible, setAudible }) {
       setAudible(null)
       return
     }
-    if (silent || failed || !video.current) {
+    if (silent || failed || (!video.current && !t.audio_url)) {
       setAudible(null)
       setNotice(missingSound)
       return
@@ -120,8 +122,8 @@ function Preview({ t, open, suspended, audible, setAudible }) {
       setAudible(t.id)
     })
     const el = video.current
-    restart(el, t.music_start)?.catch((error) => {
-      if (video.current !== el || el.muted || error.name === 'AbortError') return
+    restartPreview(el, track.current, t.music_start)?.catch((error) => {
+      if (video.current !== el || (!track.current && el?.muted) || error.name === 'AbortError') return
       setAudible(null)
       setNotice('Chưa phát được âm thanh. Chạm để thử lại.')
       setPaused(true)
@@ -142,8 +144,8 @@ function Preview({ t, open, suspended, audible, setAudible }) {
           src={src}
           poster={t.cover}
           autoPlay={!paused && !document.hidden}
-          muted={!audible}
-          loop={!t.music_start && t.music_end == null}
+          muted={!!t.audio_url || !audible}
+          loop={!!t.audio_url || (!t.music_start && t.music_end == null)}
           playsInline
           preload={paused ? 'none' : 'auto'}
           onError={() => {
@@ -152,6 +154,17 @@ function Preview({ t, open, suspended, audible, setAudible }) {
             setNotice(missingSound)
           }}
           onPlaying={() => setPaused(false)}
+        />
+      )}
+      {audible && visible && !suspended && !failed && t.audio_url && (
+        <audio
+          ref={track}
+          src={t.audio_url}
+          preload="none"
+          onError={() => {
+            setAudible((id) => (id === t.id ? null : id))
+            setNotice('Không tải được bài hát. Chạm để thử lại.')
+          }}
         />
       )}
       <button
@@ -201,8 +214,14 @@ function Preview({ t, open, suspended, audible, setAudible }) {
               type="button"
               aria-label={(paused ? 'Phát thử ' : 'Tạm dừng ') + t.name}
               onClick={() => {
-                if (paused) restart(video.current, t.music_start)?.catch(() => setPaused(true))
+                if (paused)
+                  restartPreview(
+                    video.current,
+                    track.current,
+                    t.audio_url && !audible ? 0 : t.music_start
+                  )?.catch(() => setPaused(true))
                 else {
+                  track.current?.pause()
                   video.current?.pause()
                   setPaused(true)
                 }
@@ -222,9 +241,11 @@ function Preview({ t, open, suspended, audible, setAudible }) {
   )
 }
 
-function FullPreview({ t, player, close }) {
+function FullPreview({ t, player, track, close }) {
   const [failed, setFailed] = useState(false)
-  useMusicRange(player, !failed && t.preview, t.music_start, t.music_end)
+  const [muted, setMuted] = useState(false)
+  const [audioError, setAudioError] = useState(false)
+  usePreviewRange(player, track, t, !failed && t.preview, true)
   useEffect(() => {
     const pause = () => {
       if (document.hidden) player.current?.pause()
@@ -242,18 +263,46 @@ function FullPreview({ t, player, close }) {
             ref={player}
             poster={t.cover}
             src={t.preview}
-            muted={!hasOriginal(t)}
+            muted={!!t.audio_url || !hasOriginal(t)}
+            loop={!!t.audio_url}
             onError={() => setFailed(true)}
           />
         ) : (
           <p role="alert">Không phát được video. Bạn có thể mở liên kết gốc bên dưới.</p>
         )}
+        {!failed && t.audio_url && (
+          <audio
+            ref={track}
+            src={t.audio_url}
+            muted={muted}
+            preload="none"
+            onError={() => setAudioError(true)}
+          />
+        )}
         <div className="cc-now">
           <Music2 size={17} />
           <div>
-            <small>{hasOriginal(t) ? 'Âm thanh gốc của video' : missingSound}</small>
+            <small>
+              {audioError
+                ? 'Không tải được bài hát.'
+                : t.audio_url
+                  ? t.song
+                  : hasOriginal(t)
+                    ? 'Âm thanh gốc của video'
+                    : missingSound}
+            </small>
             <strong>{t.name}</strong>
           </div>
+          {t.audio_url && !failed && !audioError && (
+            <button
+              type="button"
+              className="textbtn"
+              aria-label={muted ? 'Bật tiếng' : 'Tắt tiếng'}
+              onClick={() => setMuted(!muted)}
+            >
+              {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            </button>
+          )}
         </div>
         <a
           className="cc-open"
@@ -274,17 +323,19 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
   const [audibleId, setAudible] = useState(null)
   const cards = combineCards(items, clips)
   const player = useRef(null)
+  const track = useRef(null)
   function open(t) {
     // Start in the click handler so mobile browsers allow audible playback.
     flushSync(() => {
       setAudible(null)
       setSelected(t)
     })
-    restart(player.current, t.music_start).catch(() => {
+    restartPreview(player.current, track.current, t.music_start).catch(() => {
       /* Native controls remain available if playback is blocked. */
     })
   }
   function close() {
+    track.current?.pause()
     player.current?.pause()
     setSelected(null)
   }
@@ -368,6 +419,7 @@ export function CapCards({ items, favorites, toggle, clips = [] }) {
           t={items.find((t) => t.id === selected.id) || selected}
           close={close}
           player={player}
+          track={track}
         />
       )}
     </>

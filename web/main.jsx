@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import { api, active, duration, Empty, Modal, SearchBox, Sort, Tabs } from './ui'
 import { Link2 } from 'lucide-react'
-import { TemplateResults, SaveLink } from './TemplateSearch'
+import { TemplateResults, SaveLink, Community } from './TemplateSearch'
 import { CapCards, filterWeek } from './CapCut'
 import SongPicker from './SongPicker'
 import { decodeMusic } from './audio'
@@ -61,6 +61,7 @@ const topics = {
 }
 const pages = {
   home: ['Mẫu video', Clapperboard],
+  community: ['Kho link chung', Link2],
   places: ['Địa điểm hẹn hò', MapPin],
   library: ['Thư viện', FolderHeart],
 }
@@ -599,6 +600,7 @@ function App() {
           />
         )}
         {page === 'places' && <Places config={me} />}
+        {page === 'community' && <Community />}
         {page === 'admin' &&
           (me.user?.role === 'admin' ? (
             <Admin

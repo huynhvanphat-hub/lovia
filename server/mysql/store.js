@@ -85,7 +85,7 @@ export async function initialize(env, legacy) {
           await weeklyInsert(c, JSON.parse(t.payload), t.edition, t.position)
         for (const p of workshops) await insertPlace(c, null, p, p.alias, 'workshop', true)
         for (const p of source.saved_places) await insertPlace(c, p.owner, { ...p, location: p }, p.alias)
-        for (const t of source.template_links) await saveLink(c, t.label, t.url)
+        for (const t of source.template_links) await saveLink(c, t.label, t.url, t.media_url)
         for (const r of source.place_reviews)
           await rows(c, 'INSERT INTO place_reviews VALUES(?,?,?,?,?)', [
             r.place,

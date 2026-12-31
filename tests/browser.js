@@ -265,7 +265,7 @@ try {
   await snap('external-search')
   await click('Đã tìm thấy mẫu? Dán link để lưu')
   await page
-    .locator('.share-template input[type=url]')
+    .locator('.share-template input[name=url]')
     .fill('https://vt.tiktok.com/ZSwTest123/?utm_source=test')
   await click('Lưu vào kho chung')
   await page.locator('.shared-tiles a').waitFor()
